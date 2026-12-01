@@ -1,0 +1,20 @@
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8211}
+
+spring:
+  application:
+    name: nextcontribution-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/nextcontribution}
+    username: ${SPRING_DATASOURCE_USERNAME:nextcontribution}
+    password: ${SPRING_DATASOURCE_PASSWORD:local-pilot-placeholder}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
