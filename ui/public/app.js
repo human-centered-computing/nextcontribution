@@ -439,46 +439,70 @@ function renderSidebarModules() {
   nav.innerHTML = '';
 
   const homeUrl = state.config?.portalHomeUrl || '/home';
-  const sections = new Map();
-  sections.set('Kontrol Merkezi', [{ id: 'home', label: t('navDashboard'), url: homeUrl, code: '⌂' }]);
+  const sections = [
+    {
+      title: 'Kontrol Merkezi',
+      items: [{ id: 'home', label: t('navDashboard'), url: homeUrl, icon: '⌂', description: t('portalHome') }]
+    }
+  ];
 
   const modules = state.modules.length
     ? state.modules
     : [
-        { id: 'nextcontribution', name: 'NextContribution', url: `${BASE_PATH}/`, section: 'Analiz ve Sistem', icon: 'CT' },
-        { id: 'nextdeveloper', name: 'NextDeveloper', url: '/nextdeveloper/', section: 'Analiz ve Sistem', icon: 'DV' }
+        { id: 'nextcontribution', label: 'NextContribution', url: `${BASE_PATH}/`, section: 'Analiz ve Sistem', icon: 'CT' },
+        { id: 'nextdeveloper', label: 'NextDeveloper', url: '/nextdeveloper/', section: 'Analiz ve Sistem', icon: 'DV' }
       ];
 
-  modules.forEach((mod) => {
-    const sec = mod.section || mod.category || 'Analiz ve Sistem';
-    if (!sections.has(sec)) sections.set(sec, []);
-    const label = mod.name || mod.title || mod.id;
-    const rawUrl = mod.entryUrl || mod.url || `/${mod.id}`;
-    const code = (mod.shortCode || label.replace(/^Next/i, '').slice(0, 2) || 'NL').toUpperCase();
-    sections.get(sec).push({ id: mod.id, label, url: rawUrl, code });
+  const grouped = new Map();
+  const sectionOrder = [];
+  modules.forEach((m) => {
+    const sec = m.section || m.category || 'Analiz ve Sistem';
+    if (!grouped.has(sec)) {
+      grouped.set(sec, []);
+      sectionOrder.push(sec);
+    }
+    grouped.get(sec).push({
+      id: m.id,
+      label: m.label || m.name || m.title || m.id,
+      url: m.url || m.entryUrl || `/${m.id}`,
+      icon: m.icon || m.shortCode || String(m.label || m.name || m.id || 'NL').replace(/^Next/i, '').slice(0, 2).toUpperCase(),
+      description: m.description || m.label || m.name || m.id
+    });
   });
 
-  sections.forEach((items, title) => {
-    const secEl = document.createElement('div');
-    secEl.className = 'sidebar-section';
-    const heading = document.createElement('div');
-    heading.className = 'sidebar-heading';
-    heading.textContent = title;
-    secEl.append(heading);
+  sectionOrder.forEach((title) => {
+    sections.push({ title, items: grouped.get(title) });
+  });
 
-    items.forEach((item) => {
+  sections.forEach((sec) => {
+    const sectionEl = document.createElement('section');
+    sectionEl.className = 'nav-section';
+    const heading = document.createElement('h2');
+    heading.textContent = sec.title;
+    sectionEl.append(heading);
+
+    sec.items.forEach((item) => {
       const a = document.createElement('a');
-      a.href = item.url;
-      a.className = `sidebar-link${item.id === 'nextcontribution' ? ' active' : ''}`;
-      const badge = document.createElement('span');
-      badge.className = 'sidebar-icon';
-      badge.textContent = item.code;
-      const text = document.createElement('span');
-      text.textContent = item.label;
-      a.append(badge, text);
-      secEl.append(a);
+      if (item.id === 'nextcontribution') {
+        a.className = 'active';
+        a.setAttribute('aria-current', 'page');
+      }
+      a.href = item.url || '#';
+      a.title = item.description || item.label;
+
+      const iconEl = document.createElement('span');
+      iconEl.className = 'nav-icon';
+      iconEl.setAttribute('aria-hidden', 'true');
+      iconEl.textContent = item.icon;
+
+      const labelEl = document.createElement('span');
+      labelEl.className = 'nav-label';
+      labelEl.textContent = item.label;
+
+      a.append(iconEl, labelEl);
+      sectionEl.append(a);
     });
-    nav.append(secEl);
+    nav.append(sectionEl);
   });
 }
 
