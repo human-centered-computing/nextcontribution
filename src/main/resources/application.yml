@@ -1,0 +1,35 @@
+server:
+  max-http-request-header-size: ${SERVER_MAX_HTTP_REQUEST_HEADER_SIZE:64KB}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8211}
+
+spring:
+  application:
+    name: nextcontribution-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/nextcontribution}
+    username: ${SPRING_DATASOURCE_USERNAME:nextcontribution}
+    password: ${SPRING_DATASOURCE_PASSWORD:local-pilot-placeholder}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+nextcontribution:
+  security:
+    oidc-enabled: ${NEXTCONTRIBUTION_OIDC_ENABLED:false}
+    issuer-uri: ${NEXTCONTRIBUTION_ISSUER_URI:}
+    jwk-set-uri: ${NEXTCONTRIBUTION_JWK_SET_URI:}
+    envelope-token-file: ${NEXTCONTRIBUTION_ENVELOPE_TOKEN_FILE:}
+  ledger:
+    enabled: ${NEXTCONTRIBUTION_LEDGER_ENABLED:false}
+    binding-file: ${NEXTCONTRIBUTION_LEDGER_BINDING_FILE:/run/nextledger/binding.json}
+    nodes-file: ${NEXTCONTRIBUTION_LEDGER_NODES_FILE:/run/nextledger/nodes.json}
+    signing-key-file: ${NEXTCONTRIBUTION_LEDGER_SIGNING_KEY_FILE:/run/nextledger/source.pk8}
+    worker-enabled: ${NEXTCONTRIBUTION_LEDGER_WORKER_ENABLED:true}
+    poll-ms: ${NEXTCONTRIBUTION_LEDGER_POLL_MS:3000}

@@ -1,0 +1,49 @@
+name: nextcontribution-local-pilot
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_DB: nextcontribution
+      POSTGRES_USER: nextcontribution
+      POSTGRES_PASSWORD: "${NEXTCONTRIBUTION_DB_PASSWORD:?Set NEXTCONTRIBUTION_DB_PASSWORD}"
+    volumes:
+      - nextcontribution-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  nextcontribution-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hcc/nextcontribution:local
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NEXTCONTRIBUTION_OIDC_ENABLED: ${NEXTCONTRIBUTION_OIDC_ENABLED:-false}
+      NEXTCONTRIBUTION_ISSUER_URI: ${NEXTCONTRIBUTION_ISSUER_URI:-}
+      NEXTCONTRIBUTION_JWK_SET_URI: ${NEXTCONTRIBUTION_JWK_SET_URI:-}
+      SERVER_ADDRESS: "0.0.0.0"
+      SERVER_PORT: "8211"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://db:5432/nextcontribution"
+      SPRING_DATASOURCE_USERNAME: "nextcontribution"
+      SPRING_DATASOURCE_PASSWORD: "${NEXTCONTRIBUTION_DB_PASSWORD:?Set NEXTCONTRIBUTION_DB_PASSWORD}"
+    ports:
+      - "127.0.0.1:${NEXTCONTRIBUTION_PORT:-8211}:8211"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    restart: unless-stopped
+
+volumes:
+  nextcontribution-data:

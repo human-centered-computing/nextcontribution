@@ -2,6 +2,18 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
+## Funktionsfähiges lokales Modul — 0.2.0-rc.1
+
+NextContribution läuft unabhängig und im selben NextLife-Rahmen wie NextLog. Vorhandene
+NextLife/NextID-Sitzungen ermöglichen automatische Anmeldung. Englisch ist Standard; Türkisch,
+Deutsch und Arabisch (RTL) sind wählbar. Mensch/KI-Arbeitsanteile, Aufwand/Ergebnis/Nutzen,
+unabhängige Prüfung sowie Korrektur- und Einspruchsverlauf sind implementiert. Signierte Rollen
+und Identitäten schützen die API. NextDeveloper nutzt einen getrennten Eingabeschlüssel.
+Private Daten bleiben außerhalb der Kette; keine Personenpunkte.
+
+[Architektur](docs/ARCHITECTURE.md) · [Version](docs/RELEASE-0.2.0-rc.1.md) ·
+[Roadmap](docs/ROADMAP.md). Lokaler Kandidat; Produktionsreife und unabhängige Beweisprüfung stehen aus.
+
 > Dieses private Repository wurde anhand der Framework-Spezifikation eingerichtet. Implementierung, Veröffentlichung und Betriebsreife erfordern eine gesonderte Prüfung. Originalmaterial und Historie bleiben im Framework erhalten.
 >
 > [Quellspezifikation](https://github.com/human-centered-computing/nextlife-framework/blob/main/NextContribution/README.de.md) · [Planung und Analyse](https://github.com/human-centered-computing/nextroadmap/tree/main/NextContribution)
@@ -57,7 +69,7 @@ Beiträge können Softwareentwicklung, Ideen, Architektur, Forschung, wissenscha
 
 NextLife bewahrt erste Ursprungs- und Beitragsdokumente bereits unter [docs/attribution](https://github.com/human-centered-computing/nextlife-framework/blob/main/docs/attribution/README.md) auf. NextContribution ergänzt diese Aufzeichnungen, statt sie stillschweigend zu überschreiben.
 
-**Status:** Nur Projektarbeitsbereich und Dokumentation. Kein Dienst, keine Datenbank, Automatisierung oder Blockchain-Integration wurde bereitgestellt.
+**Status:** Ausführbarer lokaler Beitragspilot mit optionaler NextLedger-Verankerung; siehe datierten Abnahmeeintrag oben.
 
 ## NextDeveloper-Integration
 

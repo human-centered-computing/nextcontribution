@@ -1,0 +1,8 @@
+target/
+.env
+*.log
+.DS_Store
+.runtime/
+*.key
+*.pk8
+__pycache__/

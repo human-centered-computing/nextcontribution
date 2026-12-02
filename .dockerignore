@@ -1,0 +1,8 @@
+.git
+.runtime
+**/.runtime
+.env
+.env.*
+target
+**/target
+*.log
