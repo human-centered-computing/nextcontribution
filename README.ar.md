@@ -2,6 +2,16 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
+## تكامل NextLedger المحلي العامل — 2026-12-02
+
+تُضاف المساهمات والمراجعات والتصحيحات الجديدة إلى طابور NextLedger في معاملة المصدر نفسها.
+لا تنتقل إلى السلسلة إلا التزامات سلامة عشوائية موقعة؛ تبقى بيانات المصدر داخل NextContribution.
+ترتبط التصحيحات بالإيصالات السابقة وتُحفظ الطلبات عند الانقطاع.
+[الإعداد والحدود](docs/NEXTLEDGER.md) · [القبول](docs/NEXTLEDGER-ACCEPTANCE-2026-12-02.json).
+حُفظت السجلات الأحد عشر الموجودة دون ترحيل تاريخي تلقائي. سلامة السلسلة لا تثبت صحة المساهمة
+أو المنفعة الإنسانية. التحقق التشفيري المستقل وصلاحيات المصدر عبر NextID/NextRole لم يكتملا.
+المحول معطل افتراضياً في التشغيل المستقل.
+
 > تم إعداد هذا المستودع الخاص استنادًا إلى مواصفات إطار العمل. يتطلب التنفيذ والإصدار والجاهزية التشغيلية مراجعة مستقلة. وتُحفظ المواد الأصلية وسجلها في إطار العمل.
 >
 > [المواصفات المصدرية](https://github.com/human-centered-computing/nextlife-framework/blob/main/NextContribution/README.ar.md) · [التخطيط والتحليل](https://github.com/human-centered-computing/nextroadmap/tree/main/NextContribution)
@@ -57,7 +67,7 @@ NextContribution مبادرة في NextLife لتسجيل المساهمات ال
 
 تحتفظ NextLife بالفعل بوثائق الأصل والمساهمة الأولية في [docs/attribution](https://github.com/human-centered-computing/nextlife-framework/blob/main/docs/attribution/README.md). يستكمل NextContribution تلك السجلات بدل الكتابة فوقها بصمت.
 
-**الحالة:** مساحة عمل وتوثيق للمشروع فقط. لم تُنشر خدمة أو قاعدة بيانات أو أتمتة أو تكامل سلسلة كتل.
+**الحالة:** تطبيق مساهمات محلي عامل مع تكامل NextLedger اختياري؛ راجع سجل التنفيذ والقبول أعلاه.
 
 ## التكامل مع NextDeveloper
 

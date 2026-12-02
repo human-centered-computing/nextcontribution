@@ -4,6 +4,16 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
+## Working local NextLedger adapter — 2026-12-02
+
+New contribution records, reviews and corrections can now enqueue signed, privacy-preserving
+commitments to NextLedger atomically with the source transaction. Original content remains in
+NextContribution. Linked corrections retain prior receipts; outages retain pending intake.
+[Setup, actual tests and limits](docs/NEXTLEDGER.md) · [Acceptance record](docs/NEXTLEDGER-ACCEPTANCE-2026-12-02.json).
+The existing 11 local records were preserved; historical backfill is disabled. Chain integrity
+is separate from contribution verification and human benefit. Independent cryptographic proofs
+and source NextID/NextRole enforcement remain pending. The standalone default adapter is disabled.
+
 > This private repository is initialized from the Framework specification. Implementation, release and operational readiness require separate review. The original Framework material and history are preserved.
 >
 > [Source specification](https://github.com/human-centered-computing/nextlife-framework/blob/main/NextContribution/README.md) · [Planning and analysis](https://github.com/human-centered-computing/nextroadmap/tree/main/NextContribution)
@@ -57,7 +67,7 @@ Contributions may include software development, ideas, architecture, research, s
 
 NextLife already keeps its initial origin and contribution documents in [docs/attribution](https://github.com/human-centered-computing/nextlife-framework/blob/main/docs/attribution/README.md). NextContribution will complement, rather than silently overwrite, those records.
 
-**Status:** Project workspace and documentation only. No service, database, automation, or blockchain integration has been deployed.
+**Status:** Executable local attribution pilot with optional NextLedger anchoring; see the dated implementation and acceptance above.
 
 ## NextDeveloper integration
 

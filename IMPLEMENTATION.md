@@ -8,3 +8,7 @@
 ```bash
 mvn -B test
 ```
+
+## NextLedger adapter — 2026-12-02
+
+Implemented and tested locally: [atomic source outbox, signing, linked correction and restart recovery](docs/NEXTLEDGER.md). Source registration and chain integrity do not change attribution verification or scoring.

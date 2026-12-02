@@ -18,3 +18,12 @@ management:
     web:
       exposure:
         include: health,info
+
+nextcontribution:
+  ledger:
+    enabled: ${NEXTCONTRIBUTION_LEDGER_ENABLED:false}
+    binding-file: ${NEXTCONTRIBUTION_LEDGER_BINDING_FILE:/run/nextledger/binding.json}
+    nodes-file: ${NEXTCONTRIBUTION_LEDGER_NODES_FILE:/run/nextledger/nodes.json}
+    signing-key-file: ${NEXTCONTRIBUTION_LEDGER_SIGNING_KEY_FILE:/run/nextledger/source.pk8}
+    worker-enabled: ${NEXTCONTRIBUTION_LEDGER_WORKER_ENABLED:true}
+    poll-ms: ${NEXTCONTRIBUTION_LEDGER_POLL_MS:3000}

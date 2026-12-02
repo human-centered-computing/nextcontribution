@@ -160,7 +160,8 @@ public final class ContributionModels {
             boolean duplicateSuppressed,
             List<ReviewRecord> reviews,
             List<CorrectionRecord> corrections,
-            Instant recordedAt
+            Instant recordedAt,
+            List<org.hcc.nextcontribution.ledger.LedgerOutbox.AnchorView> ledgerAnchors
     ) {
     }
 

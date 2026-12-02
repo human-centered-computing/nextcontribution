@@ -37,17 +37,23 @@ public class ContributionRegistryService {
     private final JdbcClient jdbc;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final org.hcc.nextcontribution.ledger.LedgerOutbox ledger;
 
-    public ContributionRegistryService(JdbcClient jdbc, ObjectMapper objectMapper, Clock clock) {
+    public ContributionRegistryService(JdbcClient jdbc, ObjectMapper objectMapper, Clock clock, org.hcc.nextcontribution.ledger.LedgerOutbox ledger) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.ledger = ledger;
     }
 
     @Transactional
     public ContributionRecord recordContribution(CreateContributionRequest req) {
         Optional<ContributionRecord> existing = findByEventId(req.eventId(), true);
         if (existing.isPresent()) {
+            String prior=jdbc.sql("SELECT request_digest FROM contributions WHERE event_id=:event")
+                    .param("event",req.eventId()).query((r,n)->r.getString(1)).single();
+            if (prior!=null && !prior.equals(org.hcc.nextcontribution.ledger.LedgerWire.digest(toJson(req).getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Event ID conflicts with the original contribution request");
             return existing.get();
         }
 
@@ -108,6 +114,9 @@ public class ContributionRegistryService {
                 .param("recordedAt", Timestamp.from(now))
                 .update();
 
+        jdbc.sql("UPDATE contributions SET request_digest=:digest WHERE contribution_id=:id")
+                .param("id",id).param("digest",org.hcc.nextcontribution.ledger.LedgerWire.digest(toJson(req).getBytes(java.nio.charset.StandardCharsets.UTF_8))).update();
+        ledger.enqueue(id,getById(id,false));
         return getById(id, false);
     }
 
@@ -163,6 +172,7 @@ public class ContributionRegistryService {
 
     @Transactional
     public ContributionRecord submitIndependentReview(String contributionId, ReviewRequest req) {
+        jdbc.sql("SELECT contribution_id FROM contributions WHERE contribution_id=:id FOR UPDATE").param("id",contributionId).query(String.class).optional();
         ContributionRecord record = getById(contributionId, false);
         String reviewerType = req.reviewerActorType().trim().toUpperCase(Locale.ROOT);
         if (!"HUMAN".equals(reviewerType)) {
@@ -202,11 +212,13 @@ public class ContributionRegistryService {
                 .param("cid", contributionId)
                 .update();
 
+        ledger.enqueue(contributionId,getById(contributionId,false));
         return getById(contributionId, false);
     }
 
     @Transactional
     public ContributionRecord recordCorrectionOrAppeal(String contributionId, CorrectionRequest req) {
+        jdbc.sql("SELECT contribution_id FROM contributions WHERE contribution_id=:id FOR UPDATE").param("id",contributionId).query(String.class).optional();
         ContributionRecord record = getById(contributionId, false);
         Instant now = clock.instant();
         String type = req.correctionType().trim().toUpperCase(Locale.ROOT);
@@ -249,6 +261,7 @@ public class ContributionRegistryService {
                     .param("cid", contributionId)
                     .update();
         }
+        ledger.enqueue(contributionId,getById(contributionId,false));
         return getById(contributionId, false);
     }
 
@@ -278,7 +291,7 @@ public class ContributionRegistryService {
         String id = rs.getString("contribution_id");
         List<ReviewRecord> reviews = jdbc.sql("""
                 SELECT review_id, reviewer_actor_id, outcome, rationale, reviewed_at
-                  FROM contribution_reviews WHERE contribution_id = :cid ORDER BY reviewed_at ASC
+                  FROM contribution_reviews WHERE contribution_id = :cid ORDER BY reviewed_at ASC, review_id ASC
                 """)
                 .param("cid", id)
                 .query((r, n) -> new ReviewRecord(
@@ -291,7 +304,7 @@ public class ContributionRegistryService {
 
         List<CorrectionRecord> corrections = jdbc.sql("""
                 SELECT correction_id, requester_actor_id, correction_type, description, updated_human_ai_division, recorded_at
-                  FROM contribution_corrections WHERE contribution_id = :cid ORDER BY recorded_at ASC
+                  FROM contribution_corrections WHERE contribution_id = :cid ORDER BY recorded_at ASC, correction_id ASC
                 """)
                 .param("cid", id)
                 .query((r, n) -> new CorrectionRecord(
@@ -324,7 +337,8 @@ public class ContributionRegistryService {
                 duplicateSuppressed,
                 reviews,
                 corrections,
-                rs.getTimestamp("recorded_at").toInstant()
+                rs.getTimestamp("recorded_at").toInstant(),
+                ledger.list(id)
         );
     }
 

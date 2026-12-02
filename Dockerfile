@@ -1,11 +1,11 @@
+# syntax=docker/dockerfile:1
 # Multi-stage build for NextContribution NCT-A01 local pilot.
 
 FROM maven:3.9.9-eclipse-temurin-21-noble@sha256:2fa8b35172589aafa259fe953f4829859169bb0516f28f2b5a027c7c52017bee AS build
 WORKDIR /workspace
 COPY pom.xml ./
-RUN mvn -B -q dependency:go-offline
 COPY src src
-RUN mvn -B test package
+RUN --mount=type=cache,target=/root/.m2/repository mvn -B -ntp verify
 
 FROM eclipse-temurin:21-jre-noble@sha256:5112224de7021c323cbd1ba750c49c4366525aaa91d0b24ce8fe8708f78e4600 AS runtime
 RUN groupadd --gid 10003 nextcontrib && \

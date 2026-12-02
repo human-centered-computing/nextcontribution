@@ -25,9 +25,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class ContributionController {
 
     private final ContributionRegistryService registry;
+    private final org.hcc.nextcontribution.ledger.LedgerProperties properties;
+    private final org.hcc.nextcontribution.ledger.LedgerOutbox ledger;
 
-    public ContributionController(ContributionRegistryService registry) {
+    public ContributionController(ContributionRegistryService registry, org.hcc.nextcontribution.ledger.LedgerProperties properties, org.hcc.nextcontribution.ledger.LedgerOutbox ledger) {
         this.registry = registry;
+        this.properties=properties;this.ledger=ledger;
     }
 
     @GetMapping("/status")
@@ -38,7 +41,9 @@ public class ContributionController {
                 "contractVersion", ContributionModels.CONTRACT_VERSION,
                 "modeDisclosure", ContributionModels.MODE_DISCLOSURE,
                 "scoringDisabled", true,
-                "blockchainEnabled", false,
+                "blockchainEnabled", properties.enabled(),
+                "ledgerProofVerified", false,
+                "ledgerMode", properties.enabled()?"NEXTLEDGER_LOCAL_SYNTHETIC_ANCHORING":"DISABLED",
                 "productionDeploymentAuthorized", false
         );
     }
@@ -62,6 +67,12 @@ public class ContributionController {
     @GetMapping("/contributions/{contributionId}")
     public ContributionRecord get(@PathVariable String contributionId) {
         return registry.getById(contributionId, false);
+    }
+
+    @GetMapping("/contributions/{contributionId}/ledger")
+    public Map<String,Object> ledgerStatus(@PathVariable String contributionId) {
+        var record=registry.getById(contributionId,false);
+        return Map.of("anchors",ledger.list(contributionId),"integrity",ledger.integrity(contributionId,record));
     }
 
     @PostMapping("/contributions/{contributionId}/reviews")

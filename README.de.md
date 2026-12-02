@@ -2,6 +2,16 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
+## Funktionierender lokaler NextLedger-Adapter — 2026-12-02
+
+Neue Beiträge, Prüfungen und Korrekturen können atomar mit dem Quelldatensatz für NextLedger
+vorgemerkt werden. Nur signierte randomisierte Integritätszusagen gelangen auf die Kette;
+Quelldaten verbleiben in NextContribution. Korrekturen verknüpfen alte Belege; Ausfälle behalten
+wartende Vorgänge. [Einrichtung und Grenzen](docs/NEXTLEDGER.md) · [Abnahme](docs/NEXTLEDGER-ACCEPTANCE-2026-12-02.json).
+Elf vorhandene Datensätze blieben erhalten; keine automatische historische Nachverankerung.
+Kettenintegrität beweist weder Beitrag noch menschlichen Nutzen. Unabhängige Belegprüfung und
+NextID/NextRole-Quellautorisierung stehen aus. Der Adapter ist standardmäßig deaktiviert.
+
 > Dieses private Repository wurde anhand der Framework-Spezifikation eingerichtet. Implementierung, Veröffentlichung und Betriebsreife erfordern eine gesonderte Prüfung. Originalmaterial und Historie bleiben im Framework erhalten.
 >
 > [Quellspezifikation](https://github.com/human-centered-computing/nextlife-framework/blob/main/NextContribution/README.de.md) · [Planung und Analyse](https://github.com/human-centered-computing/nextroadmap/tree/main/NextContribution)
@@ -57,7 +67,7 @@ Beiträge können Softwareentwicklung, Ideen, Architektur, Forschung, wissenscha
 
 NextLife bewahrt erste Ursprungs- und Beitragsdokumente bereits unter [docs/attribution](https://github.com/human-centered-computing/nextlife-framework/blob/main/docs/attribution/README.md) auf. NextContribution ergänzt diese Aufzeichnungen, statt sie stillschweigend zu überschreiben.
 
-**Status:** Nur Projektarbeitsbereich und Dokumentation. Kein Dienst, keine Datenbank, Automatisierung oder Blockchain-Integration wurde bereitgestellt.
+**Status:** Ausführbarer lokaler Beitragspilot mit optionaler NextLedger-Verankerung; siehe datierten Abnahmeeintrag oben.
 
 ## NextDeveloper-Integration
 

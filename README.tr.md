@@ -2,6 +2,16 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
+## Çalışan yerel NextLedger bağlantısı — 2026-12-02
+
+Yeni katkılar, incelemeler ve düzeltmeler kaynak kaydıyla aynı işlemde zincir kuyruğuna alınabilir.
+Zincire yalnızca imzalı, rastgeleleştirilmiş bütünlük özeti gider; kaynak içerik NextContribution'da
+kalır. Düzeltmeler eski makbuza bağlanır; kesintide bekleyen işlemler saklanır.
+[Kurulum, testler ve sınırlar](docs/NEXTLEDGER.md) · [Kabul kaydı](docs/NEXTLEDGER-ACCEPTANCE-2026-12-02.json).
+Mevcut 11 kayıt korundu; geçmiş kayıtlar otomatik taşınmadı. Zincir kaydı katkının doğruluğunu veya
+insani faydayı kanıtlamaz. Bağımsız kriptografik kanıt ve kaynak NextID/NextRole yetkilendirmesi
+henüz tamamlanmadı. Bağımsız kurulumda bağlantı varsayılan olarak kapalıdır.
+
 > Bu özel depo Framework tanımından başlatılmıştır. Geliştirme, sürüm ve işletim hazırlığı ayrı inceleme gerektirir. Asıl Framework malzemesi ve geçmişi korunur.
 >
 > [Kaynak tanım](https://github.com/human-centered-computing/nextlife-framework/blob/main/NextContribution/README.tr.md) · [Planlama ve analiz](https://github.com/human-centered-computing/nextroadmap/tree/main/NextContribution)
@@ -57,7 +67,7 @@ Yazılım geliştirme, fikir ve tasarım, araştırma, akademik çalışma, kita
 
 NextLife'ın mevcut kurucu ve katkı kayıtları [docs/attribution](https://github.com/human-centered-computing/nextlife-framework/blob/main/docs/attribution/README.md) altında tutulur. Bu klasör onların yerine geçmez; gelecekte otomatik kayıt ve doğrulama altyapısını geliştirmek için ayrılmıştır.
 
-**Durum:** Mimari ve çalışma alanı oluşturuldu; servis, veritabanı, otomasyon ve blockchain entegrasyonları henüz kurulmadı.
+**Durum:** İsteğe bağlı NextLedger bağlantılı çalışan yerel katkı pilotu; güncel uygulama ve test kaydı yukarıdadır.
 
 ## NextDeveloper entegrasyonu
 
