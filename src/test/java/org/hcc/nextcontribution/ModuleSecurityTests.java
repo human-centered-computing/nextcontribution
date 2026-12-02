@@ -49,4 +49,15 @@ class ModuleSecurityTests {
   mvc.perform(get("/")).andExpect(status().isOk());
   for(String lang:List.of("en","tr","de","ar"))mvc.perform(get("/i18n/"+lang+".json")).andExpect(status().isOk());
  }
+ @Test void humanApprovalRequiresRoleAndVerifiedIndependentActor()throws Exception{
+  var created=mvc.perform(post("/api/v1/contributions").with(actor("approval-author","create")).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(payload("approval-author")))).andExpect(status().isCreated()).andReturn();
+  String id=mapper.readTree(created.getResponse().getContentAsString()).get("contributionId").asText();
+  String path="/api/v1/contributions/"+id+"/approvals";
+  var request=Map.of("approverActorId","independent-approver","approverActorType","HUMAN","approverName","Synthetic reviewer","decision","APPROVE","rationale","Synthetic independent acceptance");
+  mvc.perform(post(path).with(actor("independent-approver","view")).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(request))).andExpect(status().isForbidden());
+  mvc.perform(post(path).with(actor("impersonator","review")).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(request))).andExpect(status().isForbidden());
+  var self=Map.of("approverActorId","approval-author","approverActorType","HUMAN","decision","APPROVE","rationale","Synthetic self approval");
+  mvc.perform(post(path).with(actor("approval-author","review")).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(self))).andExpect(status().isForbidden());
+  mvc.perform(post(path).with(actor("independent-approver","review")).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(request))).andExpect(status().isOk()).andExpect(jsonPath("$.approvalStatus").value("HUMAN_APPROVED"));
+ }
 }

@@ -24,7 +24,7 @@ nextcontribution:
   security:
     oidc-enabled: ${NEXTCONTRIBUTION_OIDC_ENABLED:false}
     issuer-uri: ${NEXTCONTRIBUTION_ISSUER_URI:}
-    jwk-set-uri: ${NEXTCONTRIBUTION_JWK_SET_URI:}
+    jwk-set-uri: ${NEXTCONTRIBUTION_JWK_SET_URI:${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI:}}
     envelope-token-file: ${NEXTCONTRIBUTION_ENVELOPE_TOKEN_FILE:}
   ledger:
     enabled: ${NEXTCONTRIBUTION_LEDGER_ENABLED:false}

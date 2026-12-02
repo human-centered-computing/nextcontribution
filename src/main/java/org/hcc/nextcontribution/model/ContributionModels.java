@@ -34,6 +34,13 @@ public final class ContributionModels {
         CONTESTED_APPEAL_OPEN
     }
 
+    public enum ApprovalStatus {
+        PENDING_APPROVAL,
+        HUMAN_APPROVED,
+        CORRECTION_REQUESTED,
+        REJECTED
+    }
+
     public enum BenefitStatus {
         EXPECTED,
         OBSERVED,
@@ -120,6 +127,38 @@ public final class ContributionModels {
     ) {
     }
 
+    public record ApprovalRequest(
+            String approverActorId,
+            String approverActorType,
+            String approverName,
+            @NotBlank String decision,
+            @NotBlank String rationale
+    ) {
+    }
+
+    public record ApprovalRecord(
+            String approvalId,
+            String approverActorId,
+            String approverName,
+            String decision,
+            String rationale,
+            Instant decidedAt
+    ) {
+    }
+
+    public record ContributionSummary(
+            long total,
+            long pendingApproval,
+            long humanApproved,
+            long correctionRequested,
+            long rejected,
+            long independentlyVerified,
+            long contestedAppeal,
+            long aiAssisted,
+            long humanOnly
+    ) {
+    }
+
     public record ReviewRecord(
             String reviewId,
             String reviewerActorId,
@@ -155,11 +194,13 @@ public final class ContributionModels {
             ContributionProfile contribution,
             HumanBenefitProfile humanBenefit,
             VerificationStatus verificationStatus,
+            ApprovalStatus approvalStatus,
             boolean scoringDisabled,
             String modeDisclosure,
             boolean duplicateSuppressed,
             List<ReviewRecord> reviews,
             List<CorrectionRecord> corrections,
+            List<ApprovalRecord> approvals,
             Instant recordedAt,
             List<org.hcc.nextcontribution.ledger.LedgerOutbox.AnchorView> ledgerAnchors
     ) {

@@ -222,9 +222,47 @@ class NextContributionPilotTests {
                 .andExpect(jsonPath("$.verificationStatus").value("CONTESTED_APPEAL_OPEN"))
                 .andExpect(jsonPath("$.corrections.length()").value(1));
 
-        // Verify list has exactly 4 deduplicated records
+        // Human approval workflow: AI and self-approval must be rejected (403); independent human approval succeeds
+        mockMvc.perform(post("/api/v1/contributions/" + hybridId + "/approvals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "approverActorId", "ai-approver-sim",
+                                "approverActorType", "AI_WORKLOAD",
+                                "decision", "APPROVE",
+                                "rationale", "AI cannot approve"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/contributions/" + hybridId + "/approvals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "approverActorId", "human-dev-1",
+                                "approverActorType", "HUMAN",
+                                "decision", "APPROVE",
+                                "rationale", "Self approval attempt"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/contributions/" + hybridId + "/approvals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "approverActorId", "human-approver-1",
+                                "approverActorType", "HUMAN",
+                                "approverName", "Institution Approver",
+                                "decision", "APPROVE",
+                                "rationale", "Verified human/AI work division and independent audit trail."))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.approvalStatus").value("HUMAN_APPROVED"))
+                .andExpect(jsonPath("$.approvals.length()").value(1))
+                .andExpect(jsonPath("$.approvals[0].decision").value("APPROVE"));
+
+        // Verify list has exactly 4 deduplicated records and summary reports counts accurately
         mockMvc.perform(get("/api/v1/contributions"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(4));
+
+        mockMvc.perform(get("/api/v1/contributions/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(4))
+                .andExpect(jsonPath("$.humanApproved").value(1))
+                .andExpect(jsonPath("$.pendingApproval").value(3));
     }
 }

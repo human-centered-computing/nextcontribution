@@ -10,9 +10,13 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.hcc.nextcontribution.model.ContributionModels;
+import org.hcc.nextcontribution.model.ContributionModels.ApprovalRecord;
+import org.hcc.nextcontribution.model.ContributionModels.ApprovalRequest;
+import org.hcc.nextcontribution.model.ContributionModels.ApprovalStatus;
 import org.hcc.nextcontribution.model.ContributionModels.BenefitStatus;
 import org.hcc.nextcontribution.model.ContributionModels.ContributionProfile;
 import org.hcc.nextcontribution.model.ContributionModels.ContributionRecord;
+import org.hcc.nextcontribution.model.ContributionModels.ContributionSummary;
 import org.hcc.nextcontribution.model.ContributionModels.ContributionType;
 import org.hcc.nextcontribution.model.ContributionModels.ContributorSegment;
 import org.hcc.nextcontribution.model.ContributionModels.CorrectionRecord;
@@ -93,11 +97,11 @@ public class ContributionRegistryService {
                 INSERT INTO contributions (
                     contribution_id, event_id, project_id, task_id, artifact_id, revision_id,
                     uploader_actor_id, uploader_actor_type, title, contributors_json, ai_assisted,
-                    effort_json, contribution_json, benefit_json, verification_status, recorded_at
+                    effort_json, contribution_json, benefit_json, verification_status, approval_status, recorded_at
                 ) VALUES (
                     :id, :eventId, :projectId, :taskId, :artifactId, :revisionId,
                     :uploaderId, :uploaderType, :title, :contributorsJson, :aiAssisted,
-                    :effortJson, :contributionJson, :benefitJson, :status, :recordedAt
+                    :effortJson, :contributionJson, :benefitJson, :status, :approvalStatus, :recordedAt
                 )
                 """)
                 .param("id", id)
@@ -115,6 +119,7 @@ public class ContributionRegistryService {
                 .param("contributionJson", toJson(contribution))
                 .param("benefitJson", toJson(benefit))
                 .param("status", VerificationStatus.DECLARED_UNVERIFIED.name())
+                .param("approvalStatus", ApprovalStatus.PENDING_APPROVAL.name())
                 .param("recordedAt", Timestamp.from(now))
                 .update();
 
@@ -271,6 +276,82 @@ public class ContributionRegistryService {
         return getById(contributionId, false);
     }
 
+    @Transactional
+    public ContributionRecord submitHumanApproval(String contributionId, ApprovalRequest req) {
+        ContributionRecord record = getById(contributionId, false);
+        String approverType = req.approverActorType() == null ? "" : req.approverActorType().trim().toUpperCase(Locale.ROOT);
+        if (!"HUMAN".equals(approverType)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only an authenticated HUMAN approver may issue a contribution approval decision.");
+        }
+        String approverId = req.approverActorId() == null ? "" : req.approverActorId().trim();
+        if (approverId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Approver actor ID is required.");
+        }
+        boolean isSelf = approverId.equals(record.uploaderActorId())
+                || record.contributors().stream().anyMatch(c -> approverId.equals(c.actorId()));
+        if (isSelf) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Self-approval is prohibited: uploader or listed contributor cannot approve their own contribution.");
+        }
+
+        String normalizedDecision = req.decision().trim().toUpperCase(Locale.ROOT);
+        ApprovalStatus nextApprovalStatus = switch (normalizedDecision) {
+            case "APPROVE" -> ApprovalStatus.HUMAN_APPROVED;
+            case "REQUEST_CORRECTION" -> ApprovalStatus.CORRECTION_REQUESTED;
+            case "REJECT" -> ApprovalStatus.REJECTED;
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Approval decision must be APPROVE, REQUEST_CORRECTION, or REJECT.");
+        };
+
+        Instant now = clock.instant();
+        String approverName = (req.approverName() == null || req.approverName().isBlank()) ? approverId : req.approverName().trim();
+        jdbc.sql("""
+                INSERT INTO contribution_approvals (
+                    approval_id, contribution_id, approver_actor_id, approver_name, decision, rationale, decided_at
+                ) VALUES (
+                    :approvalId, :cid, :approverId, :approverName, :decision, :rationale, :decidedAt
+                )
+                """)
+                .param("approvalId", "nct-app-" + UUID.randomUUID())
+                .param("cid", contributionId)
+                .param("approverId", approverId)
+                .param("approverName", approverName)
+                .param("decision", normalizedDecision)
+                .param("rationale", req.rationale().trim())
+                .param("decidedAt", Timestamp.from(now))
+                .update();
+
+        if (nextApprovalStatus == ApprovalStatus.CORRECTION_REQUESTED
+                && record.verificationStatus() != VerificationStatus.CONTESTED_APPEAL_OPEN) {
+            jdbc.sql("UPDATE contributions SET approval_status = :approvalStatus, verification_status = :vStatus WHERE contribution_id = :cid")
+                    .param("approvalStatus", nextApprovalStatus.name())
+                    .param("vStatus", VerificationStatus.CORRECTION_REQUESTED.name())
+                    .param("cid", contributionId)
+                    .update();
+        } else {
+            jdbc.sql("UPDATE contributions SET approval_status = :approvalStatus WHERE contribution_id = :cid")
+                    .param("approvalStatus", nextApprovalStatus.name())
+                    .param("cid", contributionId)
+                    .update();
+        }
+
+        return getById(contributionId, false);
+    }
+
+    public ContributionSummary summarize() {
+        List<ContributionRecord> all = listAll();
+        long pending = all.stream().filter(c -> c.approvalStatus() == ApprovalStatus.PENDING_APPROVAL).count();
+        long approved = all.stream().filter(c -> c.approvalStatus() == ApprovalStatus.HUMAN_APPROVED).count();
+        long correction = all.stream().filter(c -> c.approvalStatus() == ApprovalStatus.CORRECTION_REQUESTED
+                || c.verificationStatus() == VerificationStatus.CORRECTION_REQUESTED).count();
+        long rejected = all.stream().filter(c -> c.approvalStatus() == ApprovalStatus.REJECTED).count();
+        long verified = all.stream().filter(c -> c.verificationStatus() == VerificationStatus.INDEPENDENTLY_VERIFIED).count();
+        long contested = all.stream().filter(c -> c.verificationStatus() == VerificationStatus.CONTESTED_APPEAL_OPEN).count();
+        long ai = all.stream().filter(ContributionRecord::aiAssisted).count();
+        return new ContributionSummary(all.size(), pending, approved, correction, rejected, verified, contested, ai, all.size() - ai);
+    }
+
     public ContributionRecord getById(String contributionId, boolean duplicateSuppressed) {
         return jdbc.sql("SELECT * FROM contributions WHERE contribution_id = :cid")
                 .param("cid", contributionId)
@@ -322,6 +403,25 @@ public class ContributionRegistryService {
                         r.getTimestamp("recorded_at").toInstant()
                 )).list();
 
+        List<ApprovalRecord> approvals = jdbc.sql("""
+                SELECT approval_id, approver_actor_id, approver_name, decision, rationale, decided_at
+                  FROM contribution_approvals WHERE contribution_id = :cid ORDER BY decided_at ASC
+                """)
+                .param("cid", id)
+                .query((r, n) -> new ApprovalRecord(
+                        r.getString("approval_id"),
+                        r.getString("approver_actor_id"),
+                        r.getString("approver_name"),
+                        r.getString("decision"),
+                        r.getString("rationale"),
+                        r.getTimestamp("decided_at").toInstant()
+                )).list();
+
+        String rawApprovalStatus = rs.getString("approval_status");
+        ApprovalStatus approvalStatus = (rawApprovalStatus == null || rawApprovalStatus.isBlank())
+                ? ApprovalStatus.PENDING_APPROVAL
+                : ApprovalStatus.valueOf(rawApprovalStatus);
+
         return new ContributionRecord(
                 id,
                 rs.getString("event_id"),
@@ -338,11 +438,13 @@ public class ContributionRegistryService {
                 fromJson(rs.getString("contribution_json"), new TypeReference<ContributionProfile>() {}),
                 fromJson(rs.getString("benefit_json"), new TypeReference<HumanBenefitProfile>() {}),
                 VerificationStatus.valueOf(rs.getString("verification_status")),
+                approvalStatus,
                 true, // Visibility before scoring: numerical scoring disabled
                 ContributionModels.MODE_DISCLOSURE,
                 duplicateSuppressed,
                 reviews,
                 corrections,
+                approvals,
                 rs.getTimestamp("recorded_at").toInstant(),
                 ledger.list(id)
         );
