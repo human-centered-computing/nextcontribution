@@ -30,9 +30,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class ContributionController {
 
     private final ContributionRegistryService registry;
+    private final org.hcc.nextcontribution.security.AccessPolicy access;
+    private final org.hcc.nextcontribution.ledger.LedgerProperties properties;
+    private final org.hcc.nextcontribution.ledger.LedgerOutbox ledger;
 
-    public ContributionController(ContributionRegistryService registry) {
+    public ContributionController(ContributionRegistryService registry, org.hcc.nextcontribution.ledger.LedgerProperties properties, org.hcc.nextcontribution.ledger.LedgerOutbox ledger, org.hcc.nextcontribution.security.AccessPolicy access) {
+        this.access=access;
         this.registry = registry;
+        this.properties=properties;this.ledger=ledger;
     }
 
     @GetMapping("/status")
@@ -43,11 +48,27 @@ public class ContributionController {
                 "contractVersion", ContributionModels.CONTRACT_VERSION,
                 "modeDisclosure", ContributionModels.MODE_DISCLOSURE,
                 "scoringDisabled", true,
-                "blockchainEnabled", false,
+                "blockchainEnabled", properties.enabled(),
+                "ledgerProofVerified", false,
+                "ledgerMode", properties.enabled()?"NEXTLEDGER_LOCAL_SYNTHETIC_ANCHORING":"DISABLED",
                 "approvalWorkflowEnabled", true,
                 "productionDeploymentAuthorized", false
         );
     }
+
+    @GetMapping("/session")
+    public Map<String,Object> session() {
+        if(!access.enabled())return Map.of("authenticated",false,"mode","LOCAL_DECLARED_IDENTITY","roles",List.of());
+        try {var jwt=access.jwt();return Map.of("authenticated",true,"actorId",jwt.getSubject(),"roles",access.roles(),"mode","NEXTID_VERIFIED");}
+        catch(org.springframework.web.server.ResponseStatusException e){return Map.of("authenticated",false,"mode","NEXTID_REQUIRED","roles",List.of());}
+    }
+
+    @GetMapping("/ui-config")
+    public Map<String,Object> uiConfig() {
+        return Map.of("oidcEnabled",access.enabled(),"issuer",publicIssuer,"clientId","nextcontribution-web");
+    }
+    @org.springframework.beans.factory.annotation.Value("${nextcontribution.security.issuer-uri:}")
+    private String publicIssuer;
 
     @GetMapping("/me")
     public Map<String, Object> me(Authentication authentication) {
@@ -71,6 +92,7 @@ public class ContributionController {
 
     @GetMapping("/contributions/summary")
     public ContributionSummary summary() {
+        access.require("view");
         return registry.summarize();
     }
 
@@ -80,6 +102,8 @@ public class ContributionController {
             @Valid @RequestBody CreateContributionRequest request,
             Authentication authentication
     ) {
+        access.require("create");
+        access.identity(request.uploaderActorId(), request.uploaderActorType());
         Jwt jwt = extractJwt(authentication);
         if (jwt != null) {
             // Bind uploader identity to the verified Keycloak human when OIDC JWT is present
@@ -105,17 +129,27 @@ public class ContributionController {
 
     @PostMapping("/contributions/envelopes")
     public EnvelopeReceipt ingestEnvelope(@Valid @RequestBody NextDeveloperEnvelopeRequest envelope) {
+        access.envelope();
         return registry.recordNextDeveloperEnvelope(envelope);
     }
 
     @GetMapping("/contributions")
     public List<ContributionRecord> list() {
+        access.require("view");
         return registry.listAll();
     }
 
     @GetMapping("/contributions/{contributionId}")
     public ContributionRecord get(@PathVariable String contributionId) {
+        access.require("view");
         return registry.getById(contributionId, false);
+    }
+
+    @GetMapping("/contributions/{contributionId}/ledger")
+    public Map<String,Object> ledgerStatus(@PathVariable String contributionId) {
+        access.require("view");
+        var record=registry.getById(contributionId,false);
+        return Map.of("anchors",ledger.list(contributionId),"integrity",ledger.integrity(contributionId,record));
     }
 
     @PostMapping("/contributions/{contributionId}/reviews")
@@ -124,6 +158,8 @@ public class ContributionController {
             @Valid @RequestBody ReviewRequest request,
             Authentication authentication
     ) {
+        access.require("review");
+        access.identity(request.reviewerActorId(), request.reviewerActorType());
         Jwt jwt = extractJwt(authentication);
         if (jwt != null) {
             request = new ReviewRequest(
@@ -142,6 +178,9 @@ public class ContributionController {
             @Valid @RequestBody CorrectionRequest request,
             Authentication authentication
     ) {
+        access.require("update");
+        access.identity(request.requesterActorId(), "HUMAN");
+        access.owner(registry.getById(contributionId, false));
         Jwt jwt = extractJwt(authentication);
         if (jwt != null) {
             request = new CorrectionRequest(
@@ -160,6 +199,8 @@ public class ContributionController {
             @Valid @RequestBody ApprovalRequest request,
             Authentication authentication
     ) {
+        access.require("review");
+        access.identity(request.approverActorId(), request.approverActorType());
         Jwt jwt = extractJwt(authentication);
         if (jwt != null) {
             request = new ApprovalRequest(
@@ -181,8 +222,7 @@ public class ContributionController {
     }
 
     private String actorIdFromJwt(Jwt jwt) {
-        String preferred = jwt.getClaimAsString("preferred_username");
-        return (preferred != null && !preferred.isBlank()) ? preferred : jwt.getSubject();
+        return jwt.getSubject();
     }
 
     private String displayNameFromJwt(Jwt jwt) {

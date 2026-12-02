@@ -2,6 +2,17 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
+## الوحدة المحلية العاملة — 0.2.0-rc.1
+
+تعمل NextContribution بشكل مستقل وداخل واجهة NextLife المشتركة نفسها المستخدمة في NextLog.
+تتيح جلسة NextLife/NextID الحالية الدخول التلقائي. الإنجليزية افتراضية مع التركية والألمانية
+والعربية واتجاه RTL. نُفّذت أجزاء العمل البشري والذكاء الاصطناعي، وفصل الجهد والمخرجات والمنفعة،
+والمراجعة المستقلة وسجل التصحيحات والاعتراضات. تتحقق الخدمة من الهوية والصلاحيات الموقعة.
+يستخدم NextDeveloper مفتاح إرسال مستقلًا. تبقى البيانات الخاصة خارج السلسلة دون نقاط للأشخاص.
+
+[البنية](docs/ARCHITECTURE.md) · [الإصدار](docs/RELEASE-0.2.0-rc.1.md) ·
+[خارطة الطريق](docs/ROADMAP.md). مرشح محلي؛ جاهزية الإنتاج والتحقق التشفيري المستقل ما زالا قيد العمل.
+
 > تم إعداد هذا المستودع الخاص استنادًا إلى مواصفات إطار العمل. يتطلب التنفيذ والإصدار والجاهزية التشغيلية مراجعة مستقلة. وتُحفظ المواد الأصلية وسجلها في إطار العمل.
 >
 > [المواصفات المصدرية](https://github.com/human-centered-computing/nextlife-framework/blob/main/NextContribution/README.ar.md) · [التخطيط والتحليل](https://github.com/human-centered-computing/nextroadmap/tree/main/NextContribution)
@@ -57,7 +68,7 @@ NextContribution مبادرة في NextLife لتسجيل المساهمات ال
 
 تحتفظ NextLife بالفعل بوثائق الأصل والمساهمة الأولية في [docs/attribution](https://github.com/human-centered-computing/nextlife-framework/blob/main/docs/attribution/README.md). يستكمل NextContribution تلك السجلات بدل الكتابة فوقها بصمت.
 
-**الحالة:** مساحة عمل وتوثيق للمشروع فقط. لم تُنشر خدمة أو قاعدة بيانات أو أتمتة أو تكامل سلسلة كتل.
+**الحالة:** تطبيق مساهمات محلي عامل مع تكامل NextLedger اختياري؛ راجع سجل التنفيذ والقبول أعلاه.
 
 ## التكامل مع NextDeveloper
 

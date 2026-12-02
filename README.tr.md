@@ -2,6 +2,18 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
+## Çalışan yerel modül — 0.2.0-rc.1
+
+NextContribution bağımsız çalışır ve NextLog ile aynı NextLife arayüzünü kullanır.
+NextLife/NextID oturumu açıkken otomatik giriş yapılır. İngilizce varsayılan; Türkçe, Almanca ve
+Arapça (RTL) seçilebilir. İnsan/AI iş bölümü, emek/çıktı/fayda ayrımı, bağımsız inceleme,
+düzeltme ve itiraz geçmişi uygulanmıştır. Kimlik ve işlem yetkileri sunucuda doğrulanır.
+NextDeveloper ayrı bir gönderim anahtarı kullanır. Özel veriler zincir dışında kalır; kişi puanı yoktur.
+
+[Mimari](docs/ARCHITECTURE.md) · [Sürüm ve işletim](docs/RELEASE-0.2.0-rc.1.md) ·
+[Yol haritası](docs/ROADMAP.md) · [Canlı kabul](docs/MODULE-ACCEPTANCE-2026-12-02.json).
+Bu yerel sürüm adayıdır; üretim hazırlığı ve bağımsız kriptografik kanıt doğrulaması tamamlanmadı.
+
 > Bu özel depo Framework tanımından başlatılmıştır. Geliştirme, sürüm ve işletim hazırlığı ayrı inceleme gerektirir. Asıl Framework malzemesi ve geçmişi korunur.
 >
 > [Kaynak tanım](https://github.com/human-centered-computing/nextlife-framework/blob/main/NextContribution/README.tr.md) · [Planlama ve analiz](https://github.com/human-centered-computing/nextroadmap/tree/main/NextContribution)
@@ -57,7 +69,7 @@ Yazılım geliştirme, fikir ve tasarım, araştırma, akademik çalışma, kita
 
 NextLife'ın mevcut kurucu ve katkı kayıtları [docs/attribution](https://github.com/human-centered-computing/nextlife-framework/blob/main/docs/attribution/README.md) altında tutulur. Bu klasör onların yerine geçmez; gelecekte otomatik kayıt ve doğrulama altyapısını geliştirmek için ayrılmıştır.
 
-**Durum:** Mimari ve çalışma alanı oluşturuldu; servis, veritabanı, otomasyon ve blockchain entegrasyonları henüz kurulmadı.
+**Durum:** İsteğe bağlı NextLedger bağlantılı çalışan yerel katkı pilotu; güncel uygulama ve test kaydı yukarıdadır.
 
 ## NextDeveloper entegrasyonu
 

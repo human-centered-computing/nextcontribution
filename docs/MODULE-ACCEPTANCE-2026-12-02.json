@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-02",
+  "mode": "LOCAL_SYNTHETIC_ACCEPTANCE",
+  "checks": [
+    "real NextID authorization-code + S256 PKCE login for two synthetic users",
+    "API verifies real NextID signature, issuer, audience and subject",
+    "anonymous registry access rejected",
+    "forged bearer rejected",
+    "actor impersonation rejected",
+    "verified session creates contribution",
+    "identical event deduplicates",
+    "conflicting event replay rejected",
+    "author without independent-review permission rejected",
+    "reviewer cannot impersonate author",
+    "independent reviewer recorded",
+    "author appeal preserves independent review",
+    "create, review and appeal committed as three immutable snapshots",
+    "source integrity matches latest chain commitment",
+    "factory credential cannot read registry",
+    "dedicated factory credential ingests real source envelope",
+    "human token cannot impersonate dedicated factory ingestion",
+    "existing NextID session signs into NextLife without another password or MFA prompt",
+    "NextLife shared-shell token accepted by NextContribution API",
+    "NextLife authenticated API route reaches registry",
+    "independent shared UI reuses session with S256 PKCE and no manual sign-in",
+    "independent UI token retains the same verified subject"
+  ],
+  "passed": 22,
+  "historicalRecordsPreserved": 13,
+  "syntheticRecordsAdded": 2,
+  "sourceProofVerified": false,
+  "ssoVerified": true
+}

@@ -1,0 +1,35 @@
+{
+  "passed": true,
+  "checks": [
+    "ledger integration enabled",
+    "new contribution preserved source verification status",
+    "source-signed record committed to actual NextLedger",
+    "commitment matches current off-chain snapshot",
+    "ledger integrity does not claim independent proof or human credit",
+    "same source event deduplicates without another anchor",
+    "conflicting event replay rejected",
+    "correction committed as linked ledger revision",
+    "old receipt retained and correction links exact predecessor",
+    "source accepts contribution without ledger quorum",
+    "no false committed receipt during quorum outage",
+    "NextContribution healthy after restart",
+    "durable source outbox survives service restart",
+    "pending contribution finalized after quorum returns",
+    "node0 has the same contribution receipt",
+    "node1 has the same contribution receipt",
+    "node2 has the same contribution receipt",
+    "node3 has the same contribution receipt",
+    "all historical contributions preserved"
+  ],
+  "syntheticContributionIds": [
+    "nct-694d4ce9-105d-45c4-abda-17ac5245ab11",
+    "nct-0ced967e-ac06-477d-98a0-714a9c4031f5"
+  ],
+  "chain": "nextledger-local-81ce6a8e8156",
+  "independentProofVerified": false,
+  "date": "2026-12-02",
+  "javaTests": 6,
+  "historicalRecordsUnchanged": 11,
+  "newSyntheticRecords": 2,
+  "committedSourceSnapshots": 3
+}
