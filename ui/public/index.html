@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="tr" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NextContribution — Katkı Görünürlüğü ve Onay Merkezi</title>
+  <script>
+    (function () {
+      var baseEl = document.createElement('base');
+      baseEl.href = window.location.pathname.startsWith('/nextcontribution') ? '/nextcontribution/' : '/';
+      document.head.appendChild(baseEl);
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <section class="nl-shell">
+    <header class="nl-topbar" role="banner">
+      <button
+        type="button"
+        id="sidebar-toggle"
+        class="icon-button menu-toggle"
+        aria-label="Menüyü aç/kapat"
+        aria-pressed="false"
+      >
+        <span aria-hidden="true">☰</span>
+      </button>
+
+      <a id="portal-home-link" class="topbar-brand" href="/home" aria-label="NextLife Portal">
+        <img id="brand-logo" src="assets/logos/logo.svg" alt="NextLife" />
+        <span id="brand-fallback" class="brand hidden">
+          <span class="brand-mark">NL</span>
+          <span class="brand-copy">
+            <strong>NextLife</strong>
+            <small data-i18n="appTitle">NextContribution</small>
+          </span>
+        </span>
+      </a>
+
+      <nav class="top-actions" aria-label="Global actions">
+        <div class="language-switcher" role="group" aria-label="Language selector">
+          <button type="button" class="lang-btn" data-lang="tr">TR</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="de">DE</button>
+          <button type="button" class="lang-btn" data-lang="ar">AR</button>
+        </div>
+        <div id="auth-controls" class="auth-controls"></div>
+      </nav>
+    </header>
+
+    <section class="nl-shell-body">
+      <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+      <aside id="nl-sidebar" class="nl-sidebar" aria-label="NextLife Modules">
+        <nav id="nextlife-modules" class="sidebar-nav" aria-label="NextLife Modules"></nav>
+      </aside>
+
+      <div class="nl-content" tabindex="-1">
+        <div class="nextdev-page">
+          <header class="hero">
+            <div class="hero-copy">
+              <p class="hero-kicker" data-i18n="phaseBadge">NCT-A01 · PUANLAMADAN ÖNCE GÖRÜNÜRLÜK</p>
+              <h1 data-i18n="appTitle">NextContribution</h1>
+              <span class="hero-subtitle" data-i18n="subtitle">İnsan ve Yapay Zekâ Destekli Katkı Kayıt, Doğrulama ve Onay Merkezi</span>
+            </div>
+            <button type="button" id="hero-refresh" class="hero-action" data-i18n="btnRefresh">Yenile</button>
+          </header>
+
+          <section class="disclosure-alert" role="status" aria-live="polite">
+            <strong data-i18n="disclosureLabel">YÖNETİŞİM İLKESİ</strong>
+            <span id="disclosure-text" data-i18n="disclosureBanner">
+              Sayısal kişi puanlaması kapalıdır. Emek (girdi), katkı (çıktı) ve insan faydası (sonuç — NextResult) ayrı kaydedilir; yapay zekâ onay veremez, öz-onay ve öz-doğrulama yasaktır.
+            </span>
+          </section>
+
+          <nav class="tabs" role="tablist" aria-label="NextContribution Sections">
+            <button type="button" class="tab-btn active" data-tab="registry" role="tab" aria-selected="true" data-i18n="tabRegistry">Katkılar ve Onay Merkezi</button>
+            <button type="button" class="tab-btn" data-tab="queue" role="tab" aria-selected="false" data-i18n="tabQueue">Onay Kuyruğu</button>
+            <button type="button" class="tab-btn" data-tab="declare" role="tab" aria-selected="false" data-i18n="tabDeclare">Yeni Katkı Beyanı</button>
+            <button type="button" class="tab-btn" data-tab="governance" role="tab" aria-selected="false" data-i18n="tabGovernance">Yönetişim &amp; Sözleşme</button>
+          </nav>
+
+          <section class="metrics" id="summary-strip" aria-label="Contribution summary metrics"></section>
+
+          <div id="feedback-toast" class="toast hidden" role="alert"></div>
+
+          <!-- TAB 1: REGISTRY & APPROVAL CENTER -->
+          <main id="tab-registry" class="layout" role="main">
+            <aside class="panel-col panel-left">
+              <section class="panel card">
+                <div class="section-head">
+                  <h2 data-i18n="listTitle">Katkı Kayıtları</h2>
+                  <span id="list-count" class="badge">0</span>
+                </div>
+                <div class="nct-filters">
+                  <input type="search" id="filter-search" placeholder="Proje, başlık veya aktör ara..." />
+                  <select id="filter-approval" aria-label="Onay durumu filtresi">
+                    <option value="ALL">Tüm Onay Durumları</option>
+                    <option value="PENDING_APPROVAL">Onay Bekleyen (PENDING_APPROVAL)</option>
+                    <option value="HUMAN_APPROVED">İnsan Onaylı (HUMAN_APPROVED)</option>
+                    <option value="CORRECTION_REQUESTED">Düzeltme İstenen</option>
+                    <option value="REJECTED">Reddedilen (REJECTED)</option>
+                  </select>
+                  <select id="filter-verification" aria-label="Doğrulama durumu filtresi">
+                    <option value="ALL">Tüm Doğrulama Durumları</option>
+                    <option value="DECLARED_UNVERIFIED">Beyan Edildi (Doğrulanmadı)</option>
+                    <option value="INDEPENDENTLY_VERIFIED">Bağımsız Doğrulandı</option>
+                    <option value="CORRECTION_REQUESTED">Düzeltme İstendi</option>
+                    <option value="CONTESTED_APPEAL_OPEN">İtiraz Açık</option>
+                  </select>
+                </div>
+                <div id="contribution-list" class="task-list"></div>
+              </section>
+            </aside>
+
+            <section class="panel-col panel-right">
+              <section id="detail-panel" class="panel card">
+                <div class="empty-state" data-i18n="selectPrompt">
+                  İncelemek, doğrulamak veya onaylamak için soldan bir katkı kaydı seçin.
+                </div>
+              </section>
+            </section>
+          </main>
+
+          <!-- TAB 2: PENDING APPROVALS QUEUE -->
+          <section id="tab-queue" class="panel card hidden">
+            <div class="section-head">
+              <div>
+                <h2 data-i18n="queueTitle">İnsan Onayı ve İnceleme Bekleyen Katkılar</h2>
+                <p class="muted" data-i18n="queueHint">
+                  Onay bekleyen, düzeltme istenen veya itiraz açılmış kayıtlar burada toplanır. Bir kayda tıklayarak doğrudan onay panelini açabilirsiniz.
+                </p>
+              </div>
+              <button type="button" id="refresh-queue" class="btn btn-ghost">Yenile</button>
+            </div>
+            <div id="queue-list" class="nct-queue-grid"></div>
+          </section>
+
+          <!-- TAB 3: DECLARE CONTRIBUTION -->
+          <section id="tab-declare" class="panel card hidden">
+            <h2 data-i18n="declareTitle">Yeni Katkı Beyanı Oluştur</h2>
+            <p class="muted" data-i18n="declareHint">
+              Kodsuz fikirler, çoklu commit çalışmaları, inceleme/test, tasarım veya İnsan-AI işbirliklerini puanlamadan görünür biçimde kaydedin.
+            </p>
+            <form id="declare-form" class="form-grid nct-two-col">
+              <label>
+                <span>Proje Kimliği (Project ID)</span>
+                <input name="projectId" id="decl-project-id" value="f2ba9c62-5236-48e4-b7ff-c92a3499f500" required />
+              </label>
+              <label>
+                <span>Katkı Türü</span>
+                <select name="contributionType" id="decl-type">
+                  <option value="IDEA_WITHOUT_COMMIT">IDEA_WITHOUT_COMMIT — Kodsuz Fikir / Öneri</option>
+                  <option value="HUMAN_AI_COLLABORATION">HUMAN_AI_COLLABORATION — İnsan + AI İşbirliği</option>
+                  <option value="CODE_MULTI_COMMIT">CODE_MULTI_COMMIT — Çoklu Commit Kod Katkısı</option>
+                  <option value="REVIEW_OR_TEST">REVIEW_OR_TEST — İnceleme / Test / Güvenlik</option>
+                  <option value="RESEARCH_OR_DESIGN">RESEARCH_OR_DESIGN — Araştırma / Tasarım / HCTA</option>
+                  <option value="DOCUMENTATION">DOCUMENTATION — Dokümantasyon</option>
+                </select>
+              </label>
+              <label class="nct-span-2">
+                <span>Katkı Başlığı</span>
+                <input name="title" id="decl-title" placeholder="Örn. Öğrenci erişilebilirlik akışı için sadeleştirme önerisi" required />
+              </label>
+              <label>
+                <span>Katkı Sahibi Aktör ID (Yükleyiciden farklı olabilir)</span>
+                <input name="contributorActorId" id="decl-contributor-id" placeholder="Örn. student-ayse-01" required />
+              </label>
+              <label>
+                <span>Katkı Sahibi Rolü</span>
+                <input name="contributorRole" id="decl-contributor-role" value="ANALYST" required />
+              </label>
+              <label class="nct-span-2">
+                <span>Katkı Segmenti / Yapılan İş</span>
+                <textarea name="workSegment" id="decl-work-segment" rows="2" placeholder="Kişinin veya ekibin yaptığı özgün katkıyı açıklayın..." required></textarea>
+              </label>
+              <label class="nct-checkbox-row nct-span-2">
+                <input type="checkbox" id="decl-ai-assisted" />
+                <span>Bu katkıda Yapay Zekâ desteği kullanıldı (İnsan/AI iş bölümü aşağıda beyan edilir)</span>
+              </label>
+              <label>
+                <span>AI Sağlayıcı / Model (varsa)</span>
+                <input name="aiModel" id="decl-ai-model" placeholder="Örn. codex-cli / Qwen3-8B" />
+              </label>
+              <label>
+                <span>Gönüllü Süre / Emek Beyanı</span>
+                <input name="duration" id="decl-duration" value="Bilinmiyor (gönüllü beyan)" />
+              </label>
+              <label class="nct-span-2">
+                <span>İnsan / AI İş Bölümü Beyanı</span>
+                <input name="humanAiDivision" id="decl-division" value="İnsan kapsam ve doğrulamayı üstlendi; AI desteği şeffaf beyan edildi." />
+              </label>
+              <label>
+                <span>Problem Çözme Bağlamı (Çıktı)</span>
+                <input name="problemContext" id="decl-problem" value="Belirlenen insan ihtiyacına yönelik kanıtlanabilir çözüm" />
+              </label>
+              <label>
+                <span>Etkilenen İnsanlar &amp; Beklenen Fayda (NextResult Hipotezi)</span>
+                <input name="expectedBenefit" id="decl-benefit" value="Henüz gözlemlenmedi (NextResult doğrulaması beklenir)" />
+              </label>
+              <div class="nct-span-2">
+                <button type="submit" class="btn btn-primary">Katkı Beyanını Kaydet</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- TAB 4: GOVERNANCE & CONTRACT -->
+          <section id="tab-governance" class="panel card hidden">
+            <h2 data-i18n="govTitle">NextContribution NCT-A01 Yönetişim Sözleşmesi</h2>
+            <p class="muted">
+              Canlı sistem durumu ve değişmez insan-merkezli katkı kuralları.
+            </p>
+            <div id="governance-cards" class="nct-gov-grid"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

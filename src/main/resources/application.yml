@@ -18,3 +18,9 @@ management:
     web:
       exposure:
         include: health,info
+
+nextcontribution:
+  security:
+    oidc-enabled: ${NEXTCONTRIBUTION_OIDC_ENABLED:false}
+    issuer-uri: ${NEXTCONTRIBUTION_ISSUER_URI:}
+    jwk-set-uri: ${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI:}
