@@ -48,6 +48,10 @@ public class ContributionRegistryService {
 
     @Transactional
     public ContributionRecord recordContribution(CreateContributionRequest req) {
+        if(req.contributors().stream().anyMatch(c -> c.actorType().startsWith("AI") && c.humanAuthorshipDeclared()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"AI segments cannot declare human authorship");
+        if(req.contributors().stream().anyMatch(c -> c.actorType().startsWith("AI")) && !req.aiAssisted())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"AI segments require AI assistance disclosure");
         Optional<ContributionRecord> existing = findByEventId(req.eventId(), true);
         if (existing.isPresent()) {
             String prior=jdbc.sql("SELECT request_digest FROM contributions WHERE event_id=:event")
@@ -222,6 +226,8 @@ public class ContributionRegistryService {
         ContributionRecord record = getById(contributionId, false);
         Instant now = clock.instant();
         String type = req.correctionType().trim().toUpperCase(Locale.ROOT);
+        if(!List.of("APPEAL","CORRECTION").contains(type))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Correction type must be CORRECTION or APPEAL");
         VerificationStatus nextStatus = "APPEAL".equals(type)
                 ? VerificationStatus.CONTESTED_APPEAL_OPEN
                 : VerificationStatus.CORRECTION_REQUESTED;

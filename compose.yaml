@@ -25,6 +25,9 @@ services:
       db:
         condition: service_healthy
     environment:
+      NEXTCONTRIBUTION_OIDC_ENABLED: ${NEXTCONTRIBUTION_OIDC_ENABLED:-false}
+      NEXTCONTRIBUTION_ISSUER_URI: ${NEXTCONTRIBUTION_ISSUER_URI:-}
+      NEXTCONTRIBUTION_JWK_SET_URI: ${NEXTCONTRIBUTION_JWK_SET_URI:-}
       SERVER_ADDRESS: "0.0.0.0"
       SERVER_PORT: "8211"
       SPRING_DATASOURCE_URL: "jdbc:postgresql://db:5432/nextcontribution"

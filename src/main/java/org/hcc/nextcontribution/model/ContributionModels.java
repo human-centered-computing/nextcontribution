@@ -44,7 +44,7 @@ public final class ContributionModels {
 
     public record ContributorSegment(
             @NotBlank String actorId,
-            @NotBlank String actorType,
+            @NotBlank @jakarta.validation.constraints.Pattern(regexp="HUMAN|AI|AI_WORKLOAD|SERVICE|SYSTEM") String actorType,
             @NotBlank String role,
             @NotBlank String workSegment,
             boolean humanAuthorshipDeclared,
@@ -96,7 +96,7 @@ public final class ContributionModels {
             @NotBlank String uploaderActorId,
             @NotBlank String uploaderActorType,
             @NotBlank String title,
-            @NotEmpty List<ContributorSegment> contributors,
+            @NotEmpty @jakarta.validation.Valid List<ContributorSegment> contributors,
             boolean aiAssisted,
             EffortProfile effort,
             ContributionProfile contribution,
@@ -174,7 +174,7 @@ public final class ContributionModels {
             String revisionId,
             @NotBlank String uploaderActorId,
             @NotBlank String uploaderActorType,
-            @NotEmpty List<ContributorSegment> contributorSegments,
+            @NotEmpty @jakarta.validation.Valid List<ContributorSegment> contributorSegments,
             boolean aiAssisted,
             String classification,
             String securityPolicyRevision

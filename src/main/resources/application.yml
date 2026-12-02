@@ -1,4 +1,5 @@
 server:
+  max-http-request-header-size: ${SERVER_MAX_HTTP_REQUEST_HEADER_SIZE:64KB}
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8211}
 
@@ -20,6 +21,11 @@ management:
         include: health,info
 
 nextcontribution:
+  security:
+    oidc-enabled: ${NEXTCONTRIBUTION_OIDC_ENABLED:false}
+    issuer-uri: ${NEXTCONTRIBUTION_ISSUER_URI:}
+    jwk-set-uri: ${NEXTCONTRIBUTION_JWK_SET_URI:}
+    envelope-token-file: ${NEXTCONTRIBUTION_ENVELOPE_TOKEN_FILE:}
   ledger:
     enabled: ${NEXTCONTRIBUTION_LEDGER_ENABLED:false}
     binding-file: ${NEXTCONTRIBUTION_LEDGER_BINDING_FILE:/run/nextledger/binding.json}

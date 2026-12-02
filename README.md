@@ -4,15 +4,18 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
-## Working local NextLedger adapter — 2026-12-02
+## Working local module — 0.2.0-rc.1
 
-New contribution records, reviews and corrections can now enqueue signed, privacy-preserving
-commitments to NextLedger atomically with the source transaction. Original content remains in
-NextContribution. Linked corrections retain prior receipts; outages retain pending intake.
-[Setup, actual tests and limits](docs/NEXTLEDGER.md) · [Acceptance record](docs/NEXTLEDGER-ACCEPTANCE-2026-12-02.json).
-The existing 11 local records were preserved; historical backfill is disabled. Chain integrity
-is separate from contribution verification and human benefit. Independent cryptographic proofs
-and source NextID/NextRole enforcement remain pending. The standalone default adapter is disabled.
+NextContribution now runs as an independent contribution registry and a native page in the
+same NextLife shell used by NextLog. Existing NextLife/NextID sessions supply automatic SSO.
+English, Turkish, German and Arabic (RTL) are selectable. Record human/AI work segments,
+separate effort/output/benefit, independently review attribution and append corrections/appeals.
+Exact signed roles and subject-bound identities protect the institution API. NextDeveloper has
+a separate ingestion-only credential. Private snapshots anchor to NextLedger without person scores.
+
+[Architecture](docs/ARCHITECTURE.md) · [Release and operations](docs/RELEASE-0.2.0-rc.1.md) ·
+[Roadmap](docs/ROADMAP.md) · [Live acceptance](docs/MODULE-ACCEPTANCE-2026-12-02.json).
+Local candidate; production readiness and independent cryptographic proof verification remain open.
 
 > This private repository is initialized from the Framework specification. Implementation, release and operational readiness require separate review. The original Framework material and history are preserved.
 >
@@ -39,7 +42,7 @@ NextContribution is a NextLife initiative for recording, verifying, attributing,
 
 Contributions may include software development, ideas, architecture, research, scholarly work, book and content authorship, design, translation, editing, testing, and review. The person who uploads a file to GitHub or GitLab is not necessarily its author.
 
-## Proposed architecture — not yet implemented
+## Original framework architecture — retained design baseline
 
 - **Contribution service:** A provider-independent registry of projects, people, roles, evidence, and reviewed contributions.
 - **Sources:** GitHub, self-hosted GitLab, and potentially other project or institutional systems.

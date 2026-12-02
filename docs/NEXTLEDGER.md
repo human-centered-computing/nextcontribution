@@ -38,10 +38,11 @@ return 409; legacy pre-migration records have no stored request digest and keep 
 - A chain receipt never changes `verificationStatus`, human benefit status or scoring policy.
   DECLARED_UNVERIFIED attribution remains unverified even when its commitment is committed.
 
-The source registry still uses its existing local pilot caller/reviewer claims; NextID/NextRole
-identity and project enforcement are not newly claimed by this adapter. Keep its source-data API
-loopback/private; do not expose it publicly. NextLife's existing read-only NextLedger dashboard
-shows registered source names and aggregate chain transaction counts, not private contribution data.
+The institution deployment now verifies NextID JWTs and exact operation roles; see
+[the current authentication and scope boundary](ARCHITECTURE.md). Standalone declared-identity
+mode remains explicitly local. Historical claims are preserved and not retroactively verified.
+NextLife's read-only NextLedger dashboard shows source names and aggregate transaction counts;
+the contribution registry itself requires its own authenticated API permissions.
 
 ## Setup
 

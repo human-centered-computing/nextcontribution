@@ -2,15 +2,17 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
-## Funktionierender lokaler NextLedger-Adapter — 2026-12-02
+## Funktionsfähiges lokales Modul — 0.2.0-rc.1
 
-Neue Beiträge, Prüfungen und Korrekturen können atomar mit dem Quelldatensatz für NextLedger
-vorgemerkt werden. Nur signierte randomisierte Integritätszusagen gelangen auf die Kette;
-Quelldaten verbleiben in NextContribution. Korrekturen verknüpfen alte Belege; Ausfälle behalten
-wartende Vorgänge. [Einrichtung und Grenzen](docs/NEXTLEDGER.md) · [Abnahme](docs/NEXTLEDGER-ACCEPTANCE-2026-12-02.json).
-Elf vorhandene Datensätze blieben erhalten; keine automatische historische Nachverankerung.
-Kettenintegrität beweist weder Beitrag noch menschlichen Nutzen. Unabhängige Belegprüfung und
-NextID/NextRole-Quellautorisierung stehen aus. Der Adapter ist standardmäßig deaktiviert.
+NextContribution läuft unabhängig und im selben NextLife-Rahmen wie NextLog. Vorhandene
+NextLife/NextID-Sitzungen ermöglichen automatische Anmeldung. Englisch ist Standard; Türkisch,
+Deutsch und Arabisch (RTL) sind wählbar. Mensch/KI-Arbeitsanteile, Aufwand/Ergebnis/Nutzen,
+unabhängige Prüfung sowie Korrektur- und Einspruchsverlauf sind implementiert. Signierte Rollen
+und Identitäten schützen die API. NextDeveloper nutzt einen getrennten Eingabeschlüssel.
+Private Daten bleiben außerhalb der Kette; keine Personenpunkte.
+
+[Architektur](docs/ARCHITECTURE.md) · [Version](docs/RELEASE-0.2.0-rc.1.md) ·
+[Roadmap](docs/ROADMAP.md). Lokaler Kandidat; Produktionsreife und unabhängige Beweisprüfung stehen aus.
 
 > Dieses private Repository wurde anhand der Framework-Spezifikation eingerichtet. Implementierung, Veröffentlichung und Betriebsreife erfordern eine gesonderte Prüfung. Originalmaterial und Historie bleiben im Framework erhalten.
 >

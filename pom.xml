@@ -6,7 +6,7 @@
 
     <groupId>org.hcc.nextcontribution</groupId>
     <artifactId>nextcontribution-service</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.2.0-rc.1</version>
     <packaging>jar</packaging>
 
     <name>NextContribution Attribution Service (NCT-A01 Pilot)</name>
@@ -39,6 +39,15 @@
     </dependencyManagement>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>

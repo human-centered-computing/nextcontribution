@@ -2,15 +2,17 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
-## Çalışan yerel NextLedger bağlantısı — 2026-12-02
+## Çalışan yerel modül — 0.2.0-rc.1
 
-Yeni katkılar, incelemeler ve düzeltmeler kaynak kaydıyla aynı işlemde zincir kuyruğuna alınabilir.
-Zincire yalnızca imzalı, rastgeleleştirilmiş bütünlük özeti gider; kaynak içerik NextContribution'da
-kalır. Düzeltmeler eski makbuza bağlanır; kesintide bekleyen işlemler saklanır.
-[Kurulum, testler ve sınırlar](docs/NEXTLEDGER.md) · [Kabul kaydı](docs/NEXTLEDGER-ACCEPTANCE-2026-12-02.json).
-Mevcut 11 kayıt korundu; geçmiş kayıtlar otomatik taşınmadı. Zincir kaydı katkının doğruluğunu veya
-insani faydayı kanıtlamaz. Bağımsız kriptografik kanıt ve kaynak NextID/NextRole yetkilendirmesi
-henüz tamamlanmadı. Bağımsız kurulumda bağlantı varsayılan olarak kapalıdır.
+NextContribution bağımsız çalışır ve NextLog ile aynı NextLife arayüzünü kullanır.
+NextLife/NextID oturumu açıkken otomatik giriş yapılır. İngilizce varsayılan; Türkçe, Almanca ve
+Arapça (RTL) seçilebilir. İnsan/AI iş bölümü, emek/çıktı/fayda ayrımı, bağımsız inceleme,
+düzeltme ve itiraz geçmişi uygulanmıştır. Kimlik ve işlem yetkileri sunucuda doğrulanır.
+NextDeveloper ayrı bir gönderim anahtarı kullanır. Özel veriler zincir dışında kalır; kişi puanı yoktur.
+
+[Mimari](docs/ARCHITECTURE.md) · [Sürüm ve işletim](docs/RELEASE-0.2.0-rc.1.md) ·
+[Yol haritası](docs/ROADMAP.md) · [Canlı kabul](docs/MODULE-ACCEPTANCE-2026-12-02.json).
+Bu yerel sürüm adayıdır; üretim hazırlığı ve bağımsız kriptografik kanıt doğrulaması tamamlanmadı.
 
 > Bu özel depo Framework tanımından başlatılmıştır. Geliştirme, sürüm ve işletim hazırlığı ayrı inceleme gerektirir. Asıl Framework malzemesi ve geçmişi korunur.
 >

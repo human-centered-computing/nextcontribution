@@ -2,14 +2,16 @@
 """Synthetic local integration acceptance; never edits historical source records.
 Optional quorum exercise stops only the selected local testnet node0/node1, then restores them.
 """
-import argparse,hashlib,json,subprocess,time,urllib.error,urllib.request,uuid
+import argparse,base64,hashlib,json,subprocess,time,urllib.error,urllib.request,uuid
 from pathlib import Path
-p=argparse.ArgumentParser();p.add_argument('--config-root',type=Path,required=True);p.add_argument('--ledger-runtime',type=Path,required=True);p.add_argument('--exercise-quorum',action='store_true');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--config-root',type=Path,required=True);p.add_argument('--ledger-runtime',type=Path,required=True);p.add_argument('--exercise-quorum',action='store_true');p.add_argument('--access-token-file',type=Path);a=p.parse_args()
 BASE='http://127.0.0.1:8211';CHECKS=[]
+ACCESS=a.access_token_file.read_text().strip() if a.access_token_file else None
+ACTOR=json.loads(base64.urlsafe_b64decode(ACCESS.split('.')[1]+'==='))['sub'] if ACCESS else 'synthetic-connector'
 manifest=json.loads((a.ledger_runtime/'manifest.json').read_text());assert manifest['mode']=='LOCAL_SYNTHETIC_PILOT'
 def api(path,payload=None):
  body=json.dumps(payload,separators=(',',':')).encode() if payload is not None else None
- req=urllib.request.Request(BASE+path,data=body,headers={'Content-Type':'application/json'})
+ req=urllib.request.Request(BASE+path,data=body,headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+ACCESS} if ACCESS else {})})
  with urllib.request.urlopen(req,timeout=10) as response:return json.load(response)
 def check(label,condition=True):
  assert condition,label;CHECKS.append(label);print('PASS:',label,flush=True)
@@ -26,7 +28,7 @@ def compose(module,*args):
  root=a.config_root/module
  subprocess.run(['docker','compose','--env-file',str(root/'.runtime/deployment.env'),'-f',str(root/'docker-compose.yml'),*args],check=True,stdout=subprocess.DEVNULL)
 def create(label):
- payload={'eventId':'synthetic-ledger-'+uuid.uuid4().hex,'projectId':'proj-nextcontribution-ledger-synthetic','uploaderActorId':'synthetic-connector','uploaderActorType':'AI_WORKLOAD','title':'Synthetic NextLedger integration '+label,'contributors':[{'actorId':'synthetic-human','actorType':'HUMAN','role':'DESIGNER','workSegment':'Synthetic design example','humanAuthorshipDeclared':False},{'actorId':'synthetic-ai','actorType':'AI_WORKLOAD','role':'DEVELOPER','workSegment':'Synthetic test draft','humanAuthorshipDeclared':False,'aiProvider':'synthetic-local-test','aiModelVersion':'fixture-v1'}],'aiAssisted':True}
+ payload={'eventId':'synthetic-ledger-'+uuid.uuid4().hex,'projectId':'proj-nextcontribution-ledger-synthetic','uploaderActorId':ACTOR,'uploaderActorType':'HUMAN' if ACCESS else 'AI_WORKLOAD','title':'Synthetic NextLedger integration '+label,'contributors':[{'actorId':'synthetic-human','actorType':'HUMAN','role':'DESIGNER','workSegment':'Synthetic design example','humanAuthorshipDeclared':False},{'actorId':'synthetic-ai','actorType':'AI_WORKLOAD','role':'DEVELOPER','workSegment':'Synthetic test draft','humanAuthorshipDeclared':False,'aiProvider':'synthetic-local-test','aiModelVersion':'fixture-v1'}],'aiAssisted':True}
  return payload,api('/api/v1/contributions',payload)
 def ledger(cid):return api('/api/v1/contributions/'+cid+'/ledger')
 def committed(cid,count):
@@ -44,7 +46,7 @@ replay=api('/api/v1/contributions',payload);check('same source event deduplicate
 try:api('/api/v1/contributions',{**payload,'title':'conflicting replacement'})
 except urllib.error.HTTPError as ex:check('conflicting event replay rejected',ex.code==409)
 else:raise AssertionError('conflicting replay accepted')
-api('/api/v1/contributions/'+cid+'/corrections',{'requesterActorId':'synthetic-human','correctionType':'APPEAL','description':'Synthetic clarification; no real person','updatedHumanAiDivision':'Human example design; AI example draft'})
+api('/api/v1/contributions/'+cid+'/corrections',{'requesterActorId':ACTOR,'correctionType':'APPEAL','description':'Synthetic clarification; no real person','updatedHumanAiDivision':'Human example design; AI example draft'})
 revision=wait('correction committed as linked ledger revision',lambda:committed(cid,2));child=json.loads(revision['anchors'][-1]['receiptJson'])
 check('old receipt retained and correction links exact predecessor',child['kind']=='revise' and child['previous_tx_id']==receipt['transaction_id'] and revision['anchors'][0]['transactionId']==anchor['transactionId'])
 if a.exercise_quorum:
