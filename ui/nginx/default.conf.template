@@ -28,7 +28,8 @@ server {
     }
 
     location /api/v1/ {
-        proxy_pass ${NEXTCONTRIBUTION_API_URL};
+        set $nct_api ${NEXTCONTRIBUTION_API_URL};
+        proxy_pass $nct_api;
         proxy_http_version 1.1;
         proxy_read_timeout 60s;
         proxy_send_timeout 60s;
@@ -39,7 +40,8 @@ server {
     }
 
     location = /actuator/health {
-        proxy_pass ${NEXTCONTRIBUTION_API_URL}/actuator/health;
+        set $nct_api ${NEXTCONTRIBUTION_API_URL};
+        proxy_pass $nct_api/actuator/health;
         proxy_http_version 1.1;
     }
 
