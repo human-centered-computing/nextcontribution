@@ -25,3 +25,7 @@ Local author-run tests are not independent acceptance, full authenticated browse
 Review exact source revision, CI and integration evidence before merge/release. For a new isolated installation, revert the PR/image selection to the prior reviewed image if verification fails. Existing databases retain their own reviewed backup/restore and migration gates; never reuse a PostgreSQL data directory with another major version.
 
 References: [platform standards](https://github.com/human-centered-computing/nextroadmap/blob/main/SOFTWARE-STANDARDS.md), [upgrade plan](https://github.com/human-centered-computing/nextroadmap/blob/main/NextLife-Framework/TECHNOLOGY-UPGRADE-PLAN.md), [Spring Java compatibility](https://docs.spring.io/spring-boot/3.5/system-requirements.html).
+
+## Additional container alignment
+
+The product's `ui/Dockerfile` also pins stable Nginx 1.30.8 by immutable digest, reusing the tested central NextDesign image. Local product-wrapper builds and isolated health/root/native-shell checks passed.
