@@ -10,4 +10,3 @@ COPY --from=frontend /opt/nextdesign/theme/ /usr/share/nginx/html/assets/nextdes
 ENV NEXTCONTRIBUTION_API_URL=http://hcc-nextcontribution-api:8211
 EXPOSE 80
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=5 CMD wget -qO- http://127.0.0.1/health >/dev/null || exit 1
-
