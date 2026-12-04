@@ -1,7 +1,6 @@
 package org.hcc.nextcontribution;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.*;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.file.*;
@@ -25,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerAnchoringTests {
-    private static final ObjectMapper JSON=new ObjectMapper().registerModule(new JavaTimeModule());
+    private static final ObjectMapper JSON=tools.jackson.databind.json.JsonMapper.builder().configureForJackson2().build();
     private static final String TOKEN="synthetic-node-token-32-characters-long";
     private static final Path DIR;
     private static final HttpServer NODE;
@@ -51,7 +50,7 @@ class LedgerAnchoringTests {
                     JsonNode receipt=RECEIPTS.get(tx.payload().eventId());boolean pending=receipt==null;
                     if(pending){var r=JSON.createObjectNode();r.put("version",1);r.put("chain_id","test-chain");r.put("application_id",7);r.put("event_id",tx.payload().eventId());r.put("kind",tx.payload().kind());r.put("commitment",tx.payload().commitment());r.put("previous_tx_id",tx.payload().previousTxId());r.put("payload_hash",LedgerWire.payloadHash(JSON,tx.payload()));r.put("transaction_id",IDS.incrementAndGet());r.put("height",100);RECEIPTS.put(tx.payload().eventId(),r);receipt=r;}
                     var result=JSON.createObjectNode();result.put("id",LedgerWire.digest(raw));result.put("event_id",tx.payload().eventId());result.put("status",pending?"PENDING":"COMMITTED");
-                    if(!pending){var returned=receipt.deepCopy();if(FORGE.get())((com.fasterxml.jackson.databind.node.ObjectNode)returned).put("commitment","wrong");result.set("receipt",returned);}
+                    if(!pending){var returned=receipt.deepCopy();if(FORGE.get())((tools.jackson.databind.node.ObjectNode)returned).put("commitment","wrong");result.set("receipt",returned);}
                     byte[] out=JSON.writeValueAsBytes(result);exchange.sendResponseHeaders(pending?202:200,out.length);exchange.getResponseBody().write(out);
                 } catch(Exception ex){exchange.sendResponseHeaders(500,-1);}finally{exchange.close();}
             });NODE.start();

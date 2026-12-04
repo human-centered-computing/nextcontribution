@@ -2,8 +2,8 @@ package org.hcc.nextcontribution.ledger;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
@@ -47,13 +47,13 @@ public final class LedgerWire {
     /** Versioned sorted-object JSON snapshot; arrays retain source order. */
     public static String snapshot(ObjectMapper mapper, Object record) {
         try {
-            var node=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.valueToTree(record);
+            var node=(tools.jackson.databind.node.ObjectNode)mapper.valueToTree(record);
             node.remove(List.of("duplicateSuppressed","ledgerAnchors"));
             return mapper.writeValueAsString(new TreeMap<>(Map.of("schema","nextcontribution.snapshot.v1","record",sorted(node,mapper))));
         } catch (Exception ex) { throw new IllegalStateException("Snapshot encoding failed",ex); }
     }
     private static Object sorted(JsonNode node,ObjectMapper mapper) {
-        if (node.isObject()) {var map=new TreeMap<String,Object>();node.fields().forEachRemaining(e->map.put(e.getKey(),sorted(e.getValue(),mapper)));return map;}
+        if (node.isObject()) {var map=new TreeMap<String,Object>();node.properties().forEach(e->map.put(e.getKey(),sorted(e.getValue(),mapper)));return map;}
         if (node.isArray()) {var list=new ArrayList<Object>();node.forEach(n->list.add(sorted(n,mapper)));return list;}
         return mapper.convertValue(node,Object.class);
     }
