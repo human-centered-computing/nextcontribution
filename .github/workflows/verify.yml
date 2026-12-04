@@ -15,10 +15,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
-        with:
-          distribution: temurin
-          java-version: '25.0.5.1+2'
       - run: docker build --target build -t nextroadmap-java25-check .
       - run: node --check src/main/resources/static/app.js
       - run: python3 -m py_compile scripts/check-module.py scripts/check-nextledger.py scripts/prepare-nextledger.py
