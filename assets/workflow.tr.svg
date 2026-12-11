@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 548" width="1140" height="548" role="img" aria-labelledby="title desc" xml:lang="tr">
+<title id="title">NextContribution · Kanıta dayalı katkı kaydı ve düzeltme</title>
+<desc id="desc">Emeği ve sürümünü kaydet; Emek, çıktı ve etkiyi ayır; Atfı bağımsız incelet; İtirazı veya düzeltmeyi ekle; Yalnız onaylı özeti yayımla. Atıf tartışmalı veya kanıtsız. Beklemede tut; kredi verme.</desc>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0l8 4-8 4z" fill="#475569"/></marker><marker id="stop" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0l8 4-8 4z" fill="#9a3412"/></marker></defs>
+<style>text{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#0f172a}.title{font-weight:750;font-size:28px}.label{font-weight:650;font-size:21px}.num{font-weight:750;font-size:14px;fill:#fff}.stop{font-weight:700;font-size:16px;fill:#9a3412}</style>
+<rect x="1" y="1" width="1138" height="546" rx="21" fill="#f8fafc" stroke="#94a3b8"/>
+<rect x="36" y="38" width="7" height="48" rx="4" fill="#0f766e"/><text x="57" y="72" class="title">NextContribution · Kanıta dayalı katkı kaydı ve düzeltme</text>
+<rect x="36" y="120" width="605" height="56" rx="12" fill="#fff" stroke="#94a3b8"/><circle cx="65" cy="148" r="15" fill="#0f766e"/><text x="65" y="153" text-anchor="middle" class="num">1</text><text x="91" y="156" class="label">Emeği ve sürümünü kaydet</text><path d="M338 176v19" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="36" y="200" width="605" height="56" rx="12" fill="#fff" stroke="#94a3b8"/><circle cx="65" cy="228" r="15" fill="#0f766e"/><text x="65" y="233" text-anchor="middle" class="num">2</text><text x="91" y="236" class="label">Emek, çıktı ve etkiyi ayır</text><path d="M338 256v19" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="36" y="280" width="605" height="56" rx="12" fill="#fff" stroke="#94a3b8"/><circle cx="65" cy="308" r="15" fill="#0f766e"/><text x="65" y="313" text-anchor="middle" class="num">3</text><text x="91" y="316" class="label">Atfı bağımsız incelet</text><path d="M338 336v19" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="36" y="360" width="605" height="56" rx="12" fill="#fff" stroke="#94a3b8"/><circle cx="65" cy="388" r="15" fill="#0f766e"/><text x="65" y="393" text-anchor="middle" class="num">4</text><text x="91" y="396" class="label">İtirazı veya düzeltmeyi ekle</text><path d="M338 416v19" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="36" y="440" width="605" height="56" rx="12" fill="#fff" stroke="#94a3b8"/><circle cx="65" cy="468" r="15" fill="#0f766e"/><text x="65" y="473" text-anchor="middle" class="num">5</text><text x="91" y="476" class="label">Yalnız onaylı özeti yayımla</text>
+<path d="M642 308h49" stroke="#9a3412" stroke-width="2" marker-end="url(#stop)"/>
+<rect x="703" y="272" width="403" height="72" rx="12" fill="#fff7ed" stroke="#9a3412"/>
+<text x="719" y="302" class="stop">Atıf tartışmalı veya kanıtsız</text><text x="719" y="327" class="stop">Beklemede tut; kredi verme.</text>
+</svg>

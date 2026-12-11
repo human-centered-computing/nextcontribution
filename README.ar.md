@@ -2,6 +2,8 @@
 
 # NextContribution
 
+[سير العمل والخوارزمية (بالإنجليزية)](docs/WORKFLOW.md)
+
 ## الوحدة المحلية العاملة — 0.2.0-rc.1
 
 تعمل NextContribution بشكل مستقل وداخل واجهة NextLife المشتركة نفسها المستخدمة في NextLog.

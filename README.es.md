@@ -2,6 +2,8 @@
 
 # NextContribution
 
+[Flujo de trabajo y algoritmo (inglés)](docs/WORKFLOW.md)
+
 El inglés es la referencia y el idioma predeterminado de la documentación. Los comandos y las rutas no cambian al traducir el texto.
 
 > Esta página resume el README de referencia. Los comandos, las instrucciones operativas y otros detalles permanecen en el documento inglés. [Documentación detallada y enlaces (inglés)](README.md).
