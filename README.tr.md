@@ -2,6 +2,8 @@
 
 # NextContribution
 
+[İş akışı ve algoritma](docs/WORKFLOW.tr.md)
+
 ## Çalışan yerel modül — 0.2.0-rc.1
 
 NextContribution bağımsız çalışır ve NextLog ile aynı NextLife arayüzünü kullanır.

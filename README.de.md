@@ -2,6 +2,8 @@
 
 # NextContribution
 
+[Ablauf und Algorithmus (Englisch)](docs/WORKFLOW.md)
+
 ## Funktionsfähiges lokales Modul — 0.2.0-rc.1
 
 NextContribution läuft unabhängig und im selben NextLife-Rahmen wie NextLog. Vorhandene

@@ -2,6 +2,8 @@
 
 # NextContribution
 
+[Workflow and algorithm](docs/WORKFLOW.md)
+
 **Every Effort Visible. Every Contribution Valued.**
 
 ## Working local module — 0.2.0-rc.1
