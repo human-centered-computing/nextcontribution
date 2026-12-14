@@ -77,3 +77,40 @@ NextLife already keeps its initial origin and contribution documents in [docs/at
 ## NextDeveloper integration
 
 The software factory captures human, AI-assisted and independently verified contributions, not a separate competing contribution ledger. Record technical, design, knowledge, collaboration, sustainability and human-impact evidence; distinguish attribution from upload identity. Contributors may inspect and contest evaluations. No automatic ranking or consequential personnel decision based solely on telemetry. GitHub is the first source adapter, with local adapters evaluated later.
+
+### Institution-bound deployments (opt-in)
+
+Each institution must provision its own private NextContribution database or
+schema and database credentials. Do not point different deployments at the same
+Compose volume, database, or schema. Set `NEXTCONTRIBUTION_INSTITUTION_ID` to
+that installation's stable identifier, enable OIDC, and configure the exact
+trusted HTTPS issuer and its trusted JWK endpoint. The issuer must include
+`nextcontribution-api` in the audience and an exact string `institution_id`
+in the **access token** for authorized sessions. Do not allow users or
+federated identity providers to edit that claim. Configure NextRole permissions
+as before; matching a tenant is not a permission grant. Do not expose or
+automatically publish records or summaries from this database.
+
+Start the new mode on a fresh database. The service stores the institutional
+identifier and issuer in Flyway-managed database state and refuses to start
+on a mismatch or if institution mode is removed from a bound database. It
+does not automatically claim a registry containing records or previously
+started in legacy mode, even if it is empty. To migrate
+existing data or change issuer, plan an explicit institution-reviewed
+migration with a trusted source and a fresh destination. Never run legacy
+versions and institution mode against the same database or restore a bound
+database into the legacy application. Legacy unbound local profiles remain
+unchanged and are not a supported isolation boundary for institutions.
+
+Keep the separate unsigned factory credential and ledger anchoring disabled
+in this mode until their institutional isolation is independently verified.
+This does not add per-project visibility or cross-institution access. Use
+independent credentials, backup/restore boundaries and private networking;
+the application binding is not a substitute for database access control.
+
+This boundary does not record or infer consent. An institution must establish
+its basis for internal contribution recording and obtain separate approval
+before sharing outside it. A future approved distribution feature should
+send only a purpose-limited display copy to permitted institutions and
+audiences, never forward the source registry, evidence, or credentials.
+This profile does not distribute any record.

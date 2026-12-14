@@ -14,7 +14,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 @Configuration
 public class SecurityConfig {
     @Bean
-    SecurityFilterChain security(HttpSecurity http, AccessPolicy policy,
+    SecurityFilterChain security(HttpSecurity http, AccessPolicy policy, InstitutionBoundary boundary,
             @Value("${nextcontribution.security.issuer-uri:}") String issuer,
             @Value("${nextcontribution.security.jwk-set-uri:}") String jwks) throws Exception {
         String identityOrigin="";
@@ -31,7 +31,7 @@ public class SecurityConfig {
         if (policy.enabled()) {
             if (issuer.isBlank() || jwks.isBlank()) throw new IllegalStateException("NextID issuer and JWK URL required");
             NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwks).build();
-            decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), audienceValidator()));
+            decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), audienceValidator(), boundary::validate));
             http.authorizeHttpRequests(a -> a.requestMatchers("/api/v1/status", "/api/v1/session", "/api/v1/ui-config", "/actuator/health").permitAll()
                     .requestMatchers("/api/**").authenticated().anyRequest().permitAll())
                 .addFilterBefore(new EnvelopeAuthenticationFilter(policy), AnonymousAuthenticationFilter.class)
@@ -40,7 +40,7 @@ public class SecurityConfig {
         return http.build();
     }
     public static OAuth2TokenValidator<Jwt> audienceValidator() {
-        return jwt -> jwt.getAudience().contains("nextcontribution-api")
+        return jwt -> jwt.getAudience() != null && jwt.getAudience().contains("nextcontribution-api")
             ? OAuth2TokenValidatorResult.success()
             : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "NextContribution audience required", null));
     }
