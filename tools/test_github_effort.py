@@ -24,54 +24,65 @@ def rev(ident, date, user=USER, state="APPROVED"):
     return {"id": ident, "user": user, "submitted_at": date, "state": state}
 
 class GitHubEffortTest(unittest.TestCase):
-    def test_historical_actions_and_exact_year_edges(self):
+    def test_main_merge_gate_and_exact_annual_evidence_edges(self):
         root = "repos/" + REPO
+        start = "2025-12-31T21:00:00Z"
+        old = "2025-12-31T20:59:59Z"
+        last = "2026-12-31T20:59:59Z"
+        future = "2026-12-31T21:00:00Z"
+        main_branch = {"ref": "main"}
         recorded = []
         pulls = [
-            item(1, 1001, "2025-12-31T20:59:59Z", OTHER),
-            item(2, 1002, "2025-12-31T21:00:00Z"),
-            item(3, 1003, "2026-12-31T21:00:00Z"),
+            item(1, 1001, old, state="closed", base=main_branch),
+            item(2, 1002, start, state="closed", base=main_branch, merged_at=last),
+            item(3, 1003, start, state="closed", base=main_branch, merged_at=future),
+            item(4, 1004, start, state="closed", base={"ref":"develop"}, merged_at=last),
+            item(5, 1005, start, state="closed", base=main_branch, merged_at=None),
+            item(6, 1006, start, state="open", base=main_branch, merged_at=None),
+            item(7, 1007, old, OTHER, state="closed", base=main_branch, merged_at=last),
         ]
+        issue = item(8, 3008, start, repository_url=f"https://api.github.com/repos/{REPO}")
         fixture = {
-            root: {"default_branch": "main"},
-            root + "/commits": [],
+            root: {"default_branch": "develop"},
+            root + "/branches": [{"name": "develop", "commit": {"sha": "4" * 40}},
+                                 {"name": "main", "commit": {"sha": "5" * 40}}],
             root + "/pulls": pulls,
-            root + "/pulls/1/reviews": [
-                rev(2000, "2025-12-31T20:59:59Z"),
-                rev(2001, "2025-12-31T21:00:00Z"),
-                rev(2002, "2026-12-31T20:59:59Z"),
-                rev(2002, "2026-12-31T20:59:59Z"),
-                rev(2003, "2026-12-31T21:00:00Z"),
-                rev(2004, "2026-12-31T20:59:59Z", OTHER),
-                rev(2005, "2026-12-31T20:59:59Z", BOT),
-                rev(2006, "2026-12-31T20:59:59Z", state="DISMISSED"),
-                rev(2007, None, state="PENDING"),
-            ],
-            root + "/pulls/2/reviews": [rev(2008, "2026-06-01T13:00:00Z")],
-            root + "/pulls/3/reviews": [],
-            root + "/issues": [
-                item(2, 3002, "2025-12-31T21:00:00Z", pull_request={}),
-                item(4, 3004, "2026-12-31T20:59:59Z"),
-                item(5, 3005, "2026-12-31T21:00:00Z"),
-                item(6, 3006, "2025-12-31T20:59:59Z"),
-            ],
+            root + "/pulls/1": {"merged_at": start},
+            root + "/commits": [],
+            root + "/pulls/1/reviews": [rev(2000, old), rev(2001, start), rev(2002, last),
+                                       rev(2002, last), rev(2003, future), rev(2004, last, OTHER),
+                                       rev(2005, last, BOT), rev(2006, last, state="DISMISSED"),
+                                       rev(2007, None, state="PENDING")],
+            root + "/pulls/2/reviews": [],
+            root + "/pulls/7/reviews": [rev(2008, last)],
+            root + "/issues/1/timeline": [{"event": "cross-referenced", "created_at": last,
+                                          "source": {"type": "issue", "issue": issue}}],
+            root + "/issues/2/timeline": [],
+            root + "/issues/7/timeline": [],
         }
         def get(path, params):
             recorded.append((path, params))
             return fixture[path]
         report = scan(get, [REPO, REPO], "candidate", 2026, NEXT_YEAR)
-        self.assertEqual(report["start_inclusive_utc"], "2025-12-31T21:00:00Z")
-        self.assertEqual(report["end_exclusive_utc"], "2026-12-31T21:00:00Z")
+        self.assertEqual(report["start_inclusive_utc"], start)
+        self.assertEqual(report["end_exclusive_utc"], future)
         self.assertEqual(report["candidate_count"], 3)
-        self.assertEqual(report["candidates_by_kind"], {"pull_request": 2, "issue": 1})
-        self.assertEqual([e["github_id"] for e in report["candidates"][0]["evidence"]], [2001, 2002])
-        self.assertEqual([e["github_id"] for e in report["candidates"][1]["evidence"]], [1002, 2008])
+        self.assertEqual(report["candidates_by_kind"], {"pull_request": 3})
+        first, second, reviewed = report["candidates"]
+        self.assertEqual(first["candidate_id"], REPO + "#1")
+        self.assertEqual({e["github_id"] for e in first["evidence"]}, {1001, 3008, 2001, 2002})
+        self.assertNotIn("opened_pull_request", {e["role"] for e in first["evidence"]})
+        self.assertEqual(second["candidate_id"], REPO + "#2")
+        self.assertEqual([e["role"] for e in second["evidence"]],
+                         ["opened_pull_request", "merged_to_main_for_opener"])
+        self.assertEqual([e["role"] for e in reviewed["evidence"]], ["submitted_review"])
         self.assertEqual(len(report["repositories"]), 1)
-        self.assertEqual(next(params["since"] for path, params in recorded if path.endswith("/issues")), "2025-12-31T20:59:59Z")
         self.assertNotIn("score", json.dumps(report))
         self.assertTrue(all(r["state"] == "unreviewed" for r in report["candidates"]))
+        self.assertNotIn(root + "/issues", [path for path, _ in recorded])
+        self.assertEqual(next(p["base"] for path, p in recorded if path.endswith("/pulls")), "main")
 
-    def test_default_branch_delivery_commit_dates_and_reconciliation(self):
+    def test_pinned_main_commits_dates_and_reconciliation(self):
         root = "repos/" + REPO
         visible = "2026-06-01T01:00:00Z"
         old = "2025-12-31T20:59:59Z"
@@ -80,47 +91,47 @@ class GitHubEffortTest(unittest.TestCase):
         future = "2026-12-31T21:00:00Z"
         sha = lambda key: key * 40
         commits = [
-            {"sha": sha(k), "author": user, "commit": {"author": {"date": time}}}
-            for k, time, user in [("a", old, USER), ("b", start, USER),
+            {"sha": sha(k), "author": user, "commit": {"author": {"date": when}}}
+            for k, when, user in [("a", old, USER), ("b", start, USER),
                                   ("b", start, USER), ("c", last, USER),
                                   ("d", future, USER), ("e", visible, OTHER),
                                   ("f", visible, USER)]
         ]
-        main = {"ref": "trunk", "repo": {"full_name": "Example/Module"}}
+        main = {"ref": "main", "repo": {"full_name": "Example/Module"}}
         feature = {"ref": "feature", "repo": {"full_name": REPO}}
-        other_repo = {"ref": "trunk", "repo": {"full_name": "Other/Module"}}
+        other_repo = {"ref": "main", "repo": {"full_name": "Other/Module"}}
         pulls = [
-            item(1, 1001, old, state="closed", base=main),
+            item(1, 1001, old, state="closed", base=main, merged_at=visible),
             item(2, 1002, old, state="closed", base=feature, merged_at=visible),
             item(3, 1003, old, state="closed", base=main, merged_at=future),
             item(4, 1004, last, OTHER, state="closed", base=main, merged_at=last),
         ]
         fixture = {
-            root: {"default_branch": "trunk"},
+            root: {"default_branch": "trunk", "has_issues": False},
+            root + "/branches": [{"name":"trunk","commit":{"sha":sha("8")}},
+                                 {"name":"main","commit":{"sha":sha("9")}}],
             root + "/pulls": pulls,
-            root + "/pulls/1": {"merged_at": visible},
-            root + "/issues": [],
             root + "/commits": commits,
             root + "/commits/" + sha("b") + "/pulls": [pulls[0], pulls[0]],
-            root + "/commits/" + sha("c") + "/pulls": [{"id": 903, "number": 90, "base": other_repo}],
+            root + "/commits/" + sha("c") + "/pulls": [{"id": 903, "number": 90, "base": other_repo}, pulls[1]],
             root + "/commits/" + sha("f") + "/pulls": [pulls[0], pulls[3]],
-        } | {root + f"/pulls/{i}/reviews": [] for i in range(1, 5)}
+        } | {root + f"/pulls/{i}/reviews": [] for i in (1, 4)}
         calls = []
         def get(path, params):
             calls.append((path, params))
             return fixture[path]
         result = scan(get, [REPO], "candidate", 2026, NEXT_YEAR)
-        self.assertEqual(result["repositories"][0]["default_branch"], "trunk")
+        self.assertEqual(result["repositories"][0]["main_tip"], sha("9"))
         self.assertEqual(result["candidate_count"], 3)
         delivered, loose, ambiguous = result["candidates"]
         self.assertEqual(delivered["candidate_id"], REPO + "#1")
         self.assertEqual([e["role"] for e in delivered["evidence"]],
-                         ["authored_default_branch_commit", "merged_to_default_branch"])
+                         ["authored_main_commit", "merged_to_main_for_opener"])
         self.assertEqual(loose["candidate_id"], REPO + "@" + sha("c"))
         self.assertTrue(loose["requires_reconciliation"])
-        self.assertEqual(ambiguous["related_same_repository_pr_numbers"], [1, 4])
+        self.assertEqual(ambiguous["related_qualifying_pr_numbers"], [1, 4])
         self.assertEqual(sum(path.endswith(sha("b") + "/pulls") for path, _ in calls), 1)
-        self.assertEqual(next(params["sha"] for path, params in calls if path.endswith("/commits")), "trunk")
+        self.assertEqual(next(p["sha"] for path, p in calls if path.endswith("/commits")), sha("9"))
 
     def test_org_discovery_paginates_and_rejects_foreign_repositories(self):
         def repo(i, owner="Example"):
@@ -136,26 +147,26 @@ class GitHubEffortTest(unittest.TestCase):
         with self.assertRaises(ScanError):
             discover_org(lambda *_: [repo(1, "Foreign")], "example")
 
-    def test_org_coverage_empty_disabled_and_new_repo(self):
+    def test_org_coverage_no_main_no_fallback_and_new_repo(self):
         def get(path, _):
             fixture = {
-                "repos/example/archived": {"default_branch": "main", "archived": True, "has_issues": False},
-                "repos/example/archived/pulls": [],
+                "repos/example/archived": {"default_branch": "trunk", "archived": True},
+                "repos/example/archived/branches": [{"name":"trunk","commit":{"sha":"7" * 40}}],
                 "repos/example/new": {"created_at": "2026-12-31T21:00:00Z"},
             }
-            if path == "repos/example/archived/commits":
-                raise EmptyRepository("fixture")
             return fixture[path]
         report = scan(get, ["example/archived", "example/new"], "candidate", 2026, NEXT_YEAR, org="example")
         self.assertEqual(report["scope"], {
-            "kind": "organization_visible_to_credentials", "organization": "example",
-            "repositories_in_scope": 2, "repositories_scanned": 1, "repositories_created_after_window": 1,
+            "kind": "organization_visible_to_credentials", "organization": "example", "branch": "main",
+            "repositories_in_scope": 2, "repositories_scanned": 0, "repositories_without_main": 1,
+            "repositories_created_after_window": 1,
         })
         archived, new = report["repositories"]
         self.assertTrue(archived["archived"])
-        self.assertEqual(archived["commit_history"], "confirmed_empty")
-        self.assertEqual(archived["issues"], "disabled_by_repository")
+        self.assertEqual(archived["status"], "main_not_present_at_scan")
         self.assertEqual(new["status"], "created_after_window")
+        self.assertIsNone(report["candidate_count"])
+        self.assertNotIn("candidates", archived)
 
     def test_empty_repository_requires_provider_status_and_message(self):
         endpoint = "repos/example/empty/commits"

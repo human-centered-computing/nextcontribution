@@ -2,7 +2,7 @@
 """Read-only, local GitHub effort-candidate report. This is not scoring."""
 import argparse
 from collections import Counter
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -70,7 +70,7 @@ def gh_get(endpoint, parameters):
         raise ScanError("GitHub request failed. Check read access, existing authentication and rate limits.")
     return json.loads(payload)
 
-def pages(get, endpoint, **params):
+def pages(get, endpoint, *, row_identity=None, **params):
     # REST list limits are endpoint-specific. Use explicit pages; detect a repeated
     # full page rather than silently reporting the same evidence as new.
     previous = None
@@ -78,7 +78,7 @@ def pages(get, endpoint, **params):
         batch = get(endpoint, {**params, "per_page": 100, "page": page})
         if not isinstance(batch, list):
             raise ScanError("Unexpected GitHub list response.")
-        ids = [row.get("id", row.get("sha")) for row in batch]
+        ids = [row_identity(row) if row_identity else row.get("id", row.get("sha")) for row in batch]
         if any(ident is None for ident in ids):
             raise ScanError("Missing GitHub page identifiers.")
         if ids and ids == previous:
@@ -103,90 +103,96 @@ def discover_org(get, org):
         raise ScanError("No organization-owned repositories visible to the current credentials.")
     return sorted(found)
 
-def commits_with_coverage(get, endpoint, coverage, **params):
-    try:
-        yield from pages(get, endpoint, **params)
-    except EmptyRepository:
-        # Genuine emptiness is accepted only on the first request; a later 409
-        # would make the history observably inconsistent during the scan.
-        if coverage["commit_history_started"]:
-            raise ScanError("Commit history changed while scanning.")
-        coverage["commits"] = "confirmed_empty"
-
 def scan(get, repos, login, year, generated_at, org=None):
     start, end = window(year)
     rows = {}
     report_repos = []
     account = login.casefold()
 
+    def own_in_year(when):
+        return bool(when) and start <= timestamp(when) < end
+
     def matches(item, field="user"):
         user = item.get(field) or {}
         return user.get("type") == "User" and (user.get("login") or "").casefold() == account
 
-    def add(repo, kind, number, role, when, source_id):
-        date = timestamp(when)
-        if not start <= date < end:
+    def add_pull(repo, number, role, when, source_id):
+        if not own_in_year(when):
             return
         ident = f"{repo}#{number}"
         row = rows.setdefault(ident, {
-            "candidate_id": ident, "kind": kind, "state": "unreviewed",
-            "url": f"https://github.com/{repo}/{'pull' if kind == 'pull_request' else 'issues'}/{number}",
+            "candidate_id": ident, "kind": "pull_request", "state": "unreviewed",
+            "url": f"https://github.com/{repo}/pull/{number}",
             "evidence": {},
         })
-        key = (role, source_id)
-        row["evidence"][key] = {"role": role, "github_id": source_id,
-                               "occurred_at": iso(date)}
+        row["evidence"][(role, source_id)] = {
+            "role": role, "github_id": source_id, "occurred_at": iso(timestamp(when)),
+        }
+
+    def timeline_identity(event):
+        issue = (event.get("source") or {}).get("issue") or {}
+        return (event.get("event"), event.get("id"), event.get("node_id"),
+                event.get("created_at"), issue.get("id"))
 
     for repo in sorted(set(repos)):
         prefix = f"repos/{repo}"
         before = len(rows)
         metadata = get(prefix, {})
+        reported = {"repository": repo, "archived": bool(metadata.get("archived")), "branch": "main"}
         created = metadata.get("created_at")
         if created and timestamp(created) >= end:
-            report_repos.append({"repository": repo, "status": "created_after_window",
-                                 "archived": bool(metadata.get("archived")), "candidates": 0})
+            report_repos.append({**reported, "status": "created_after_window"})
             continue
-        default = metadata["default_branch"]
-        if not isinstance(default, str) or not default:
-            raise ScanError("Missing repository default branch.")
-        # Never restrict pull requests by creation year: an old PR can have a new
-        # review. Scan all PRs so this does not depend on review/update coupling.
-        seen_pulls = set()
-        for pull in pages(get, prefix + "/pulls", state="all", sort="created", direction="asc"):
+        # Branch list gives a positive main match or paginated evidence of its
+        # absence even if the repository's configured default is another branch.
+        main_branch = next((b for b in pages(get, prefix + "/branches",
+                                            row_identity=lambda row: row["name"])
+                            if b["name"] == "main"), None)
+        if main_branch is None:
+            report_repos.append({**reported, "status": "main_not_present_at_scan"})
+            continue
+        tip = main_branch["commit"]["sha"]
+        if not isinstance(tip, str) or not re.fullmatch(r"[0-9a-f]{40}", tip):
+            raise ScanError("Invalid main branch tip.")
+
+        qualified = {}
+        related_issues = metadata.get("has_issues") is not False
+        # The date for a qualifying merged PR is the server's merged_at, not
+        # its creation date, closed_at, author date or the identity of the merger.
+        for pull in pages(get, prefix + "/pulls", state="closed", base="main", sort="created", direction="asc"):
             number = int(pull["number"])
-            if number in seen_pulls:
+            if number in qualified or (pull.get("base") or {}).get("ref") != "main" or pull.get("state") != "closed":
                 continue
-            seen_pulls.add(number)
+            merged = pull.get("merged_at") if "merged_at" in pull else get(prefix + f"/pulls/{number}", {})["merged_at"]
+            if not own_in_year(merged):
+                continue
+            qualified[number] = iso(timestamp(merged))
             if matches(pull):
-                add(repo, "pull_request", number, "opened_pull_request", pull["created_at"], pull["id"])
-                branch = (pull.get("base") or {}).get("ref")
-                if branch == default and pull.get("state") == "closed":
-                    merged = pull.get("merged_at") if "merged_at" in pull else get(prefix + f"/pulls/{number}", {})["merged_at"]
-                    if merged:
-                        add(repo, "pull_request", number, "merged_to_default_branch", merged, pull["id"])
+                add_pull(repo, number, "opened_pull_request", pull["created_at"], pull["id"])
+                add_pull(repo, number, "merged_to_main_for_opener", merged, pull["id"])
             for review in pages(get, prefix + f"/pulls/{number}/reviews"):
                 when = review.get("submitted_at")
                 if when and review.get("state") not in {"PENDING", "DISMISSED"} and matches(review):
-                    add(repo, "pull_request", number, "submitted_review", when, review["id"])
-        # GitHub's issues list includes PRs. The updated-since filter must not
-        # constrain the end of the year; creation dates are filtered locally.
-        since = iso(start - timedelta(seconds=1))
-        issues_enabled = metadata.get("has_issues") is not False
-        if issues_enabled:
-            for issue in pages(get, prefix + "/issues", state="all", since=since, sort="created", direction="asc"):
-                if "pull_request" not in issue and matches(issue):
-                    add(repo, "issue", int(issue["number"]), "opened_issue", issue["created_at"], issue["id"])
-        # The author date is local Git metadata, not verified publication time.
-        # Filter locally so the API's time-filter semantics cannot omit records.
-        # The author filter scopes the scan; the linked author is checked again.
+                    add_pull(repo, number, "submitted_review", when, review["id"])
+            if related_issues:
+                for event in pages(get, prefix + f"/issues/{number}/timeline", row_identity=timeline_identity):
+                    source = event.get("source") or {}
+                    issue = source.get("issue") or {}
+                    if (event.get("event") == "cross-referenced" and source.get("type") == "issue"
+                            and "pull_request" not in issue and own_in_year(event.get("created_at"))
+                            and (issue.get("repository_url") or "").casefold() == f"https://api.github.com/repos/{repo}"
+                            and matches(issue)):
+                        add_pull(repo, number, "opened_cross_referencing_issue",
+                                 issue["created_at"], issue["id"])
+
+        # Filter Git commit author dates locally. These dates are not verified
+        # push/merge dates. Reachability is relative to the pinned main tip.
         seen_commits = set()
-        coverage = {"commit_history_started": False, "commits": "scanned"}
-        for commit in commits_with_coverage(get, prefix + "/commits", coverage, sha=default, author=login):
-            coverage["commit_history_started"] = True
+        for commit in pages(get, prefix + "/commits", sha=tip, author=login):
             if not matches(commit, "author"):
                 continue
             when = commit["commit"]["author"]["date"]
-            if not start <= timestamp(when) < end:
+            if not own_in_year(when):
                 continue
             commit_id = commit["sha"]
             if not isinstance(commit_id, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_id):
@@ -198,43 +204,47 @@ def scan(get, repos, login, year, generated_at, org=None):
             for pull in pages(get, prefix + f"/commits/{commit_id}/pulls"):
                 base = pull.get("base") or {}
                 base_repo = (base.get("repo") or {}).get("full_name") or ""
-                if base_repo.casefold() == repo:
-                    linked.add(int(pull["number"]))
+                number = int(pull["number"])
+                if base_repo.casefold() == repo and number in qualified:
+                    linked.add(number)
             if len(linked) == 1:
-                number = next(iter(linked))
-                add(repo, "pull_request", number, "authored_default_branch_commit", when, commit_id)
+                add_pull(repo, next(iter(linked)), "authored_main_commit", when, commit_id)
             else:
                 ident = f"{repo}@{commit_id}"
                 rows[ident] = {
-                    "candidate_id": ident, "kind": "default_branch_commit", "state": "unreviewed",
+                    "candidate_id": ident, "kind": "main_commit", "state": "unreviewed",
                     "url": f"https://github.com/{repo}/commit/{commit_id}",
-                    "related_same_repository_pr_numbers": sorted(linked),
-                    "requires_reconciliation": True,
-                    "evidence": {("authored_default_branch_commit", commit_id): {
-                        "role": "authored_default_branch_commit",
-                        "github_id": commit_id, "occurred_at": iso(timestamp(when)),
-                    }},
+                    "related_qualifying_pr_numbers": sorted(linked), "requires_reconciliation": True,
+                    "evidence": {("authored_main_commit", commit_id): {"role": "authored_main_commit",
+                                 "github_id": commit_id, "occurred_at": iso(timestamp(when))}},
                 }
-        report_repos.append({"repository": repo, "default_branch": default, "archived": bool(metadata.get("archived")),
-                             "status": "scanned", "issues": "scanned" if issues_enabled else "disabled_by_repository",
-                             "commit_history": coverage["commits"], "candidates": len(rows) - before})
+        for number, merged in qualified.items():
+            row = rows.get(f"{repo}#{number}")
+            if row is not None:
+                row["main_merged_at"] = merged
+        report_repos.append({**reported, "status": "scanned", "main_tip": tip,
+                             "related_issue_timeline": "scanned" if related_issues else "disabled_by_repository",
+                             "candidates": len(rows) - before})
     candidates = sorted(rows.values(), key=lambda r: r["candidate_id"])
     for row in candidates:
         row["evidence"] = sorted(row["evidence"].values(), key=lambda e: (
             e["occurred_at"], e["role"], str(e["github_id"])))
+    missing_main = sum(repo["status"] == "main_not_present_at_scan" for repo in report_repos)
+    scanned = sum(repo["status"] == "scanned" for repo in report_repos)
     return {
-        "schema": "nextcontribution.github-effort-candidates.v1",
+        "schema": "nextcontribution.github-main-effort-candidates.v1",
         "year": year, "timezone": "Europe/Istanbul", "start_inclusive_utc": iso(start),
         "end_exclusive_utc": iso(end), "collected_at_utc": iso(generated_at),
-        "report_status": "candidate_evidence_only", "account": login,
+        "report_status": "candidate_evidence_only_with_coverage_gaps" if missing_main else "candidate_evidence_only",
+        "account": login,
         "scope": {
             "kind": "organization_visible_to_credentials" if org else "explicit_repository_allowlist",
-            "organization": org, "repositories_in_scope": len(report_repos),
-            "repositories_scanned": sum(repo["status"] == "scanned" for repo in report_repos),
+            "organization": org, "branch": "main", "repositories_in_scope": len(report_repos),
+            "repositories_scanned": scanned, "repositories_without_main": missing_main,
             "repositories_created_after_window": sum(repo["status"] == "created_after_window" for repo in report_repos),
         },
         "repositories": report_repos,
-        "candidate_count": len(candidates),
+        "candidate_count": len(candidates) if scanned else None,
         "candidates_by_kind": dict(Counter(row["kind"] for row in candidates)),
         "candidates": candidates,
     }
