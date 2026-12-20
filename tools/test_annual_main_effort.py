@@ -95,6 +95,62 @@ class TestAnnualMainEffort(unittest.TestCase):
         with self.assertRaisesRegex(Invalid, "HCC"):
             summarize(src, as_of=NOW)
 
+    def two_repos(self):
+        src = source()
+        src["scope"]["kind"] = "organization_visible_to_credentials"
+        two = "human-centered-computing/second-synthetic"
+        src["repositories"][1] = {"repository": two, "branch": "main", "status": "scanned", "main_tip": "b"*40}
+        src["candidates"][1]["github_opener_login"] = "synthetic-bob"
+        src["candidates"].append({**item(1, "synthetic-alice"), "candidate_id": f"{two}#1"})
+        src["candidate_count"] = len(src["candidates"])
+        weights = {"schema": "nextcontribution.annual-repository-weights.v1", "year": 2026,
+                   "timezone": "Europe/Istanbul", "repositories": [
+                       {"repository": REPO, "weight_basis_points": 3000},
+                       {"repository": two, "weight_basis_points": 7000}]}
+        return src, weights
+
+    def test_exact_weighted_share_and_raw_counts(self):
+        src, weights = self.two_repos()
+        raw = summarize(src, as_of=NOW)
+        self.assertEqual(raw["repository_weighting"]["status"], "not_calculated_no_annual_weights")
+        self.assertEqual(raw["active_repository_counts"][REPO]["main_merged_pr_count"], 4)
+        self.assertEqual(raw["active_repository_counts"][REPO]["counted_personal_github_account_units"], 2)
+        report = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]
+        self.assertEqual(report["status"], "calculated_visible_scope_only")
+        self.assertEqual({r["account"]: exact(r["weighted_percent"]) for r in report["participants"]},
+                         {"synthetic-alice": 85, "synthetic-bob": 15})
+        self.assertEqual(len(report["participants"][0]["components"]), 2)
+
+    def test_weight_manifest_validation(self):
+        edits = [("completed Istanbul year", lambda w: w.update(year=2025)),
+                 ("nonempty", lambda w: w["repositories"].clear()),
+                 ("exactly", lambda w: w["repositories"].pop()),
+                 ("Duplicate", lambda w: w["repositories"].append(dict(w["repositories"][0]))),
+                 ("total", lambda w: w["repositories"][0].update(weight_basis_points=2999)),
+                 ("positive", lambda w: w["repositories"][0].update(weight_basis_points=True)),
+                 ("exactly", lambda w: w["repositories"][0].update(repository=MISSING))]
+        for message, edit in edits:
+            with self.subTest(message=message):
+                src, weights = self.two_repos()
+                edit(weights)
+                with self.assertRaisesRegex(Invalid, message):
+                    summarize(src, as_of=NOW, repository_weights=weights)
+
+    def test_refuse_weighting_after_a_reported_gap_or_zero_eligible(self):
+        src, weights = self.two_repos()
+        src["repositories"].append({"repository": MISSING, "branch": "main", "status": "main_not_present_at_scan"})
+        report = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]
+        self.assertEqual(report["reasons"], ["reported_repository_coverage_gaps"])
+        self.assertEqual(report["participants"], [])
+        src["repositories"].pop()
+        src["candidates"][-1].update(github_opener_type="Bot", github_opener_login="synthetic[bot]")
+        report = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]
+        self.assertEqual(report["reasons"], ["active_repository_has_no_counted_personal_accounts"])
+        self.assertEqual(report["participants"], [])
+        src["scope"]["kind"] = "explicit_repository_allowlist"
+        reasons = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]["reasons"]
+        self.assertIn("not_organization_all_openers", reasons)
+
     def test_private_output_does_not_overwrite(self):
         try:
             td = tempfile.TemporaryDirectory()
