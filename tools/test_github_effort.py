@@ -30,6 +30,8 @@ class GitHubEffortTest(unittest.TestCase):
             item(3, 1003, "2026-12-31T21:00:00Z"),
         ]
         fixture = {
+            root: {"default_branch": "main"},
+            root + "/commits": [],
             root + "/pulls": pulls,
             root + "/pulls/1/reviews": [
                 rev(2000, "2025-12-31T20:59:59Z"),
@@ -62,9 +64,71 @@ class GitHubEffortTest(unittest.TestCase):
         self.assertEqual([e["github_id"] for e in report["candidates"][0]["evidence"]], [2001, 2002])
         self.assertEqual([e["github_id"] for e in report["candidates"][1]["evidence"]], [1002, 2008])
         self.assertEqual(len(report["repositories"]), 1)
-        self.assertEqual(recorded[-1][1]["since"], "2025-12-31T20:59:59Z")
+        self.assertEqual(next(params["since"] for path, params in recorded if path.endswith("/issues")), "2025-12-31T20:59:59Z")
         self.assertNotIn("score", json.dumps(report))
         self.assertTrue(all(r["state"] == "unreviewed" for r in report["candidates"]))
+
+    def test_default_branch_delivery_commit_dates_and_reconciliation(self):
+        root = "repos/" + REPO
+        visible = "2026-06-01T01:00:00Z"
+        old = "2025-12-31T20:59:59Z"
+        start = "2025-12-31T21:00:00Z"
+        last = "2026-12-31T20:59:59Z"
+        future = "2026-12-31T21:00:00Z"
+        sha = lambda key: key * 40
+        commits = [
+            {"sha": sha(k), "author": user, "commit": {"author": {"date": time}}}
+            for k, time, user in [("a", old, USER), ("b", start, USER),
+                                  ("b", start, USER), ("c", last, USER),
+                                  ("d", future, USER), ("e", visible, OTHER),
+                                  ("f", visible, USER)]
+        ]
+        main = {"ref": "trunk", "repo": {"full_name": "Example/Module"}}
+        feature = {"ref": "feature", "repo": {"full_name": REPO}}
+        other_repo = {"ref": "trunk", "repo": {"full_name": "Other/Module"}}
+        pulls = [
+            item(1, 1001, old, state="closed", base=main),
+            item(2, 1002, old, state="closed", base=feature, merged_at=visible),
+            item(3, 1003, old, state="closed", base=main, merged_at=future),
+            item(4, 1004, last, OTHER, state="closed", base=main, merged_at=last),
+        ]
+        fixture = {
+            root: {"default_branch": "trunk"},
+            root + "/pulls": pulls,
+            root + "/pulls/1": {"merged_at": visible},
+            root + "/issues": [],
+            root + "/commits": commits,
+            root + "/commits/" + sha("b") + "/pulls": [pulls[0], pulls[0]],
+            root + "/commits/" + sha("c") + "/pulls": [{"id": 903, "number": 90, "base": other_repo}],
+            root + "/commits/" + sha("f") + "/pulls": [pulls[0], pulls[3]],
+        } | {root + f"/pulls/{i}/reviews": [] for i in range(1, 5)}
+        calls = []
+        def get(path, params):
+            calls.append((path, params))
+            return fixture[path]
+        result = scan(get, [REPO], "candidate", 2026, NEXT_YEAR)
+        self.assertEqual(result["repositories"][0]["default_branch"], "trunk")
+        self.assertEqual(result["candidate_count"], 3)
+        delivered, loose, ambiguous = result["candidates"]
+        self.assertEqual(delivered["candidate_id"], REPO + "#1")
+        self.assertEqual([e["role"] for e in delivered["evidence"]],
+                         ["authored_default_branch_commit", "merged_to_default_branch"])
+        self.assertEqual(loose["candidate_id"], REPO + "@" + sha("c"))
+        self.assertTrue(loose["requires_reconciliation"])
+        self.assertEqual(ambiguous["related_same_repository_pr_numbers"], [1, 4])
+        self.assertEqual(sum(path.endswith(sha("b") + "/pulls") for path, _ in calls), 1)
+        self.assertEqual(next(params["sha"] for path, params in calls if path.endswith("/commits")), "trunk")
+
+    def test_partial_repository_scope_does_not_return_report(self):
+        present_root = "repos/example/available"
+        def get(path, _):
+            if path == present_root:
+                return {"default_branch": "main"}
+            if path.startswith(present_root + "/"):
+                return []
+            raise ScanError("Cannot read this repository")
+        with self.assertRaises(ScanError):
+            scan(get, ["example/available", "example/unavailable"], "candidate", 2026, NEXT_YEAR)
 
     def test_page_two_and_repeat_detection(self):
         first = [{"id": i} for i in range(100)]

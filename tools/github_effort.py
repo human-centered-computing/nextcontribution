@@ -46,7 +46,7 @@ def gh_get(endpoint, parameters):
     query = urlencode(parameters)
     proc = subprocess.run(
         ["gh", "api", "--hostname", "github.com", "--method", "GET",
-         "-H", "Accept: application/vnd.github+json", endpoint + "?" + query],
+         "-H", "Accept: application/vnd.github+json", endpoint + ("?" + query if query else "")],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=60,
         check=False,
     )
@@ -62,7 +62,9 @@ def pages(get, endpoint, **params):
         batch = get(endpoint, {**params, "per_page": 100, "page": page})
         if not isinstance(batch, list):
             raise ScanError("Unexpected GitHub list response.")
-        ids = [row["id"] for row in batch]
+        ids = [row.get("id", row.get("sha")) for row in batch]
+        if any(ident is None for ident in ids):
+            raise ScanError("Missing GitHub page identifiers.")
         if ids and ids == previous:
             raise ScanError("GitHub paging repeated a full page; no complete report was written.")
         yield from batch
@@ -77,8 +79,8 @@ def scan(get, repos, login, year, generated_at):
     report_repos = []
     account = login.casefold()
 
-    def matches(item):
-        user = item.get("user") or {}
+    def matches(item, field="user"):
+        user = item.get(field) or {}
         return user.get("type") == "User" and (user.get("login") or "").casefold() == account
 
     def add(repo, kind, number, role, when, source_id):
@@ -91,13 +93,16 @@ def scan(get, repos, login, year, generated_at):
             "url": f"https://github.com/{repo}/{'pull' if kind == 'pull_request' else 'issues'}/{number}",
             "evidence": {},
         })
-        key = (role, int(source_id))
-        row["evidence"][key] = {"role": role, "github_id": int(source_id),
+        key = (role, source_id)
+        row["evidence"][key] = {"role": role, "github_id": source_id,
                                "occurred_at": iso(date)}
 
     for repo in sorted(set(repos)):
         prefix = f"repos/{repo}"
         before = len(rows)
+        default = get(prefix, {})["default_branch"]
+        if not isinstance(default, str) or not default:
+            raise ScanError("Missing repository default branch.")
         # Never restrict pull requests by creation year: an old PR can have a new
         # review. Scan all PRs so this does not depend on review/update coupling.
         seen_pulls = set()
@@ -108,6 +113,11 @@ def scan(get, repos, login, year, generated_at):
             seen_pulls.add(number)
             if matches(pull):
                 add(repo, "pull_request", number, "opened_pull_request", pull["created_at"], pull["id"])
+                branch = (pull.get("base") or {}).get("ref")
+                if branch == default and pull.get("state") == "closed":
+                    merged = pull.get("merged_at") if "merged_at" in pull else get(prefix + f"/pulls/{number}", {})["merged_at"]
+                    if merged:
+                        add(repo, "pull_request", number, "merged_to_default_branch", merged, pull["id"])
             for review in pages(get, prefix + f"/pulls/{number}/reviews"):
                 when = review.get("submitted_at")
                 if when and review.get("state") not in {"PENDING", "DISMISSED"} and matches(review):
@@ -118,11 +128,48 @@ def scan(get, repos, login, year, generated_at):
         for issue in pages(get, prefix + "/issues", state="all", since=since, sort="created", direction="asc"):
             if "pull_request" not in issue and matches(issue):
                 add(repo, "issue", int(issue["number"]), "opened_issue", issue["created_at"], issue["id"])
-        report_repos.append({"repository": repo, "candidates": len(rows) - before})
+        # The author date is local Git metadata, not verified publication time.
+        # Filter locally so the API's time-filter semantics cannot omit records.
+        # The author filter scopes the scan; the linked author is checked again.
+        seen_commits = set()
+        for commit in pages(get, prefix + "/commits", sha=default, author=login):
+            if not matches(commit, "author"):
+                continue
+            when = commit["commit"]["author"]["date"]
+            if not start <= timestamp(when) < end:
+                continue
+            commit_id = commit["sha"]
+            if not isinstance(commit_id, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_id):
+                raise ScanError("Unexpected GitHub commit identity.")
+            if commit_id in seen_commits:
+                continue
+            seen_commits.add(commit_id)
+            linked = set()
+            for pull in pages(get, prefix + f"/commits/{commit_id}/pulls"):
+                base = pull.get("base") or {}
+                base_repo = (base.get("repo") or {}).get("full_name") or ""
+                if base_repo.casefold() == repo:
+                    linked.add(int(pull["number"]))
+            if len(linked) == 1:
+                number = next(iter(linked))
+                add(repo, "pull_request", number, "authored_default_branch_commit", when, commit_id)
+            else:
+                ident = f"{repo}@{commit_id}"
+                rows[ident] = {
+                    "candidate_id": ident, "kind": "default_branch_commit", "state": "unreviewed",
+                    "url": f"https://github.com/{repo}/commit/{commit_id}",
+                    "related_same_repository_pr_numbers": sorted(linked),
+                    "requires_reconciliation": True,
+                    "evidence": {("authored_default_branch_commit", commit_id): {
+                        "role": "authored_default_branch_commit",
+                        "github_id": commit_id, "occurred_at": iso(timestamp(when)),
+                    }},
+                }
+        report_repos.append({"repository": repo, "default_branch": default, "candidates": len(rows) - before})
     candidates = sorted(rows.values(), key=lambda r: r["candidate_id"])
     for row in candidates:
         row["evidence"] = sorted(row["evidence"].values(), key=lambda e: (
-            e["occurred_at"], e["role"], e["github_id"]))
+            e["occurred_at"], e["role"], str(e["github_id"])))
     return {
         "schema": "nextcontribution.github-effort-candidates.v1",
         "year": year, "timezone": "Europe/Istanbul", "start_inclusive_utc": iso(start),
@@ -136,7 +183,7 @@ def scan(get, repos, login, year, generated_at):
 
 def safe_write(destination, report):
     # No stdout evidence. Write 0600 even under a permissive umask, and publish
-    # by atomic rename only after all paging succeeds. Never overwrite a file.
+    # by an atomic hard link after all paging succeeds. Never overwrite a file.
     parent = destination.parent
     fd, name = tempfile.mkstemp(prefix=".effort-", dir=parent)
     try:
