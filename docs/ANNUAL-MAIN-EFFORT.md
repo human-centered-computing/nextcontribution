@@ -25,3 +25,23 @@ The annual candidate run belongs on 1 January (Istanbul) after the prior year cl
 - **Denominator:** Divide each account's units by the total units credited to known personal GitHub accounts, not by the overall number of imported merges. Show unresolved units and repository gaps separately. An all-openers report describes only scanned repositories visible to current authentication; a single-login snapshot is explicitly marked **not** an organization denominator. No claim is made that deleted or inaccessible repositories were included.
 
 The formula and file formats are exercised by [synthetic examples](../tools/test_annual_main_effort.py). No benefit weights, financial calculation, or allocation state is involved.
+
+## Optional annual repository weighting
+
+Omit `--repository-weights` to get only raw counts and diagnostic percentages. The report includes counts and unresolved accounts **by repository**. For a weighted result, provide an explicitly assigned private manifest for the completed year. Example (synthetic repository names and weights, not a default or recommendation):
+
+```json
+{
+  "schema": "nextcontribution.annual-repository-weights.v1",
+  "year": 2026,
+  "timezone": "Europe/Istanbul",
+  "repositories": [
+    {"repository": "human-centered-computing/example-a", "weight_basis_points": 3000},
+    {"repository": "human-centered-computing/example-b", "weight_basis_points": 7000}
+  ]
+}
+```
+
+Add `--repository-weights "$HOME/.nextcontribution/2026-repository-weights.json"` to the normalizer command. For each repository, an account's exact effort share is its merged PRs divided by all counted personal-account PRs in that repository, multiplied by the repository's assigned weight. An account's overall weighted share is the sum of those contributions. For example, 1 of 2 eligible PRs in the 30% repository and 1 of 1 in the 70% repository gives 85%. Do not mistake raw organization-visible percentages for weighted shares.
+
+A manifest must cover exactly the repositories with at least one observed actual main merge that year, once each; positive integer basis points must sum to 10,000. Weights are never guessed, inherited, or derived from PR volume. If repository discovery is not organization-wide for all openers, an explicit repository gap is reported, or an active repository has no eligible personal opener, the output retains raw counts but supplies no weighted participants. Even a successful weighted result is labeled for the visible scope only; credentials cannot establish inclusion of repositories invisible to them. Bots and unknown openers remain separate, not silently assigned. This calculation does not determine human benefit, eligibility for a payout, or coin amounts.
