@@ -1,0 +1,21 @@
+name: Annual main effort summary checks
+'on':
+  pull_request:
+    paths:
+      - tools/annual_main_effort.py
+      - tools/test_annual_main_effort.py
+      - docs/ANNUAL-MAIN-EFFORT.md
+      - .github/workflows/annual-main-effort.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test main-only annual normalization with synthetic records
+        run: python3 -m unittest discover -s tools -p test_annual_main_effort.py -v
