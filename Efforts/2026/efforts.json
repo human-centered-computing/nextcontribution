@@ -17,7 +17,7 @@
     "pull_request_number"
   ],
   "record_fields": {
-    "github_login": "Personal GitHub account that opened the PR",
+    "github_login": "Display-only login of the personal account that opened the PR; never the attribution key",
     "repository": "human-centered-computing/repository-name",
     "pull_request_number": "Positive integer GitHub PR number",
     "merged_at": "ISO 8601 timestamp of actual merge into main",
@@ -25,7 +25,10 @@
     "scored_by": "Must match the GitHub account recorded in merged_by",
     "scored_at": "ISO 8601 assessment timestamp when assigned",
     "merged_by": "Personal GitHub account actually recorded as merging the PR",
-    "score_history": "Append-only event revisions: prior score, authorized GitHub merger, change timestamp and reason; omitted before the first score"
+    "score_history": "Append-only event revisions: prior score, authorized GitHub merger, change timestamp and reason; omitted before the first score",
+    "github_opener_id": "Stable numeric GitHub user.id of the account that opened the PR; use as the credit and aggregation key",
+    "merged_by_github_user_id": "Stable numeric GitHub merged_by.id; authorizes the scorer",
+    "scored_by_github_user_id": "Stable numeric GitHub ID of the authenticated scorer; must match merged_by_github_user_id"
   },
   "storage_note": "This public file is an empty template. Keep real account-level records in approved private storage. Do not finalize the 2026 annual calculation before the year closes.",
   "records": [],
@@ -37,6 +40,7 @@
     "on_eligible_merge": "Add a pending record to the same year file when its PR actually merges into main. Replays must not create another record.",
     "on_score": "Accept 1–100 only from the verified GitHub merger; preserve revocations and corrections as history.",
     "visibility": "Live records and their history are visible only to authenticated, verified active Human Centered Computing GitHub organization members. Keep the storage private; do not substitute repository visibility for application authorization. The public repository contains only this empty template.",
-    "public_output": "Only privacy-reviewed anonymized aggregates may be published. Suppress aggregates from which an individual's score or activity could be inferred. Do not publish usernames, PR links, scorer identities, or row history."
+    "public_output": "Only privacy-reviewed anonymized aggregates may be published. Suppress aggregates from which an individual's score or activity could be inferred. Do not publish usernames, PR links, scorer identities, or row history. Do not publish numeric account IDs.",
+    "identity": "Attribute and aggregate by github_opener_id; logins are display metadata. Missing or conflicting IDs require verification; do not infer identity from a login."
   }
 }
