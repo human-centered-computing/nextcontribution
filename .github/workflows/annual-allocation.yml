@@ -1,0 +1,21 @@
+name: Annual allocation calculator checks
+'on':
+  pull_request:
+    paths:
+      - tools/annual_allocation.py
+      - tools/test_annual_allocation.py
+      - docs/ANNUAL-ALLOCATION.md
+      - .github/workflows/annual-allocation.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run synthetic annual allocation checks
+        run: python3 -m unittest discover -s tools -p test_annual_allocation.py -v
