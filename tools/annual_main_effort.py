@@ -179,7 +179,9 @@ def summarize(source, as_of=None, repository_weights=None):
             repos[name]["main_tip"] = row["main_tip"]
     scanned = {name for name, item in repos.items() if item["status"] == "scanned"}
     gaps = {name: item["status"] for name, item in repos.items()
-            if item["status"] not in {"scanned", "created_after_window"}}
+            if item["status"] not in {"scanned", "created_after_window", "main_not_present_at_scan"}}
+    excluded = {name: item["status"] for name, item in repos.items()
+                if item["status"] in {"created_after_window", "main_not_present_at_scan"}}
     require(bool(scanned), "No accessible main branch was scanned.")
     require(isinstance(source.get("candidates"), list), "Source merge candidates must be a list.")
     require(type(source.get("candidate_count")) is int and source["candidate_count"] == len(source["candidates"]),
@@ -244,7 +246,7 @@ def summarize(source, as_of=None, repository_weights=None):
             "account_scope": account_scope, "visible_scope_only": True,
             "scope_status": ("single_login_not_an_org_denominator" if actor_filter else
                              "visible_scope_with_reported_gaps" if gaps else "all_openers_in_scanned_repositories"),
-            "repositories": repos, "coverage_gaps": gaps, "main_merged_pr_count": imported,
+            "repositories": repos, "coverage_gaps": gaps, "excluded_repositories": excluded, "main_merged_pr_count": imported,
             "counted_personal_github_account_units": counted,
             "unresolved_openers_by_reason": dict(unresolved),
             "participants": [{"account": account, "main_merged_pr_units": amount,
