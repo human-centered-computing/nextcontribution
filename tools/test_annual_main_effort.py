@@ -29,45 +29,35 @@ def source():
                              {"repository": MISSING, "branch": "main", "status": "main_not_present_at_scan"}],
             "candidate_count": len(rows), "candidates": rows}
 
-def reviews():
-    return {"schema": "nextcontribution.reviewed-main-attribution.v1", "year": 2026,
-            "decisions": [{"work_key": f"{REPO}#1", "approval_id": "synthetic-approval-1",
-                           "reviewer": "synthetic-reviewer", "approved_at": "2027-01-01T09:00:00Z",
-                           "credits": [{"account": "synthetic-alice", "share_bps": 3000},
-                                       {"account": "synthetic-bob", "share_bps": 7000}]}]}
-
 def exact(value):
     return Fraction(int(value["numerator"]),int(value["denominator"]))
 
 class TestAnnualMainEffort(unittest.TestCase):
     def test_one_pr_one_unit_denominator_and_missing_openers(self):
         r = summarize(source(), as_of=NOW)
-        self.assertEqual(r["main_merged_pr_denominator"], 4)
+        self.assertEqual(r["main_merged_pr_count"], 4)
         self.assertEqual(len(r["participants"]), 1)
-        self.assertIsNone(r["participants"][0]["reviewed_share_of_resolved_units"])
         self.assertEqual(r["participants"][0]["account"], "synthetic-alice")
-        self.assertEqual(exact(r["participants"][0]["preview_percent_of_attributed_units"]), 100)
-        self.assertEqual(exact(r["unattributed_share_of_imported_merges"]), Fraction(1,2))
+        self.assertEqual(exact(r["participants"][0]["percent_of_counted_account_units"]), 100)
+        self.assertEqual(r["counted_personal_github_account_units"], 2)
         self.assertEqual(r["unresolved_openers_by_reason"],
                          {"unresolved_bot_opener": 1, "unresolved_missing_or_unknown_opener": 1})
         self.assertIn(MISSING, r["coverage_gaps"])
         self.assertEqual(r["scope_status"], "visible_scope_with_reported_gaps")
 
-    def test_review_replaces_not_adds_to_opener_baseline(self):
-        r = summarize(source(), reviews(), as_of=NOW)
-        p = {x["account"]: x for x in r["participants"]}
-        self.assertEqual(exact(p["synthetic-alice"]["reviewed_units"]), Fraction(3,10))
-        self.assertEqual(exact(p["synthetic-alice"]["provisional_units"]), 1)
-        self.assertEqual(exact(p["synthetic-bob"]["reviewed_units"]), Fraction(7,10))
-        self.assertEqual(exact(p["synthetic-bob"]["preview_share_of_attributed_units"]), Fraction(7,20))
-        self.assertEqual(exact(p["synthetic-bob"]["reviewed_share_of_resolved_units"]), Fraction(7,10))
-        self.assertNotIn("synthetic-maintainer", p)
+    def test_each_personal_opener_gets_one_unit_for_own_pr(self):
+        src = source()
+        src["candidates"][1]["github_opener_login"] = "synthetic-bob"
+        r = summarize(src, as_of=NOW)
+        self.assertEqual(r["counted_personal_github_account_units"], 2)
+        self.assertEqual({p["account"]: (p["main_merged_pr_units"], exact(p["percent_of_counted_account_units"]))
+                          for p in r["participants"]}, {"synthetic-alice": (1, 50), "synthetic-bob": (1, 50)})
 
     def test_windows_are_exact_and_closed(self):
         src = source()
         src["candidates"][0]["main_merged_at"] = "2025-12-31T21:00:00Z"
         src["candidates"][1]["main_merged_at"] = "2026-12-31T20:59:59Z"
-        self.assertEqual(summarize(src, as_of=NOW)["main_merged_pr_denominator"], 4)
+        self.assertEqual(summarize(src, as_of=NOW)["main_merged_pr_count"], 4)
         src["candidates"][1]["main_merged_at"] = "2026-12-31T21:00:00Z"
         with self.assertRaisesRegex(Invalid, "outside"):
             summarize(src, as_of=NOW)
@@ -78,7 +68,7 @@ class TestAnnualMainEffort(unittest.TestCase):
         src = source()
         src["candidates"].append(deepcopy(src["candidates"][0]))
         src["candidate_count"] += 1
-        self.assertEqual(summarize(src, as_of=NOW)["main_merged_pr_denominator"], 4)
+        self.assertEqual(summarize(src, as_of=NOW)["main_merged_pr_count"], 4)
         src["candidates"][-1]["github_opener_login"] = "different-opener"
         with self.assertRaisesRegex(Invalid,"Conflicting"):
             summarize(src, as_of=NOW)
@@ -93,21 +83,17 @@ class TestAnnualMainEffort(unittest.TestCase):
         r = summarize(src, as_of=NOW)
         self.assertEqual(r["scope_status"], "single_login_not_an_org_denominator")
         src.update(candidate_count=0, candidates=[])
-        self.assertIsNone(summarize(src, as_of=NOW)["unattributed_share_of_imported_merges"])
+        self.assertEqual(summarize(src, as_of=NOW)["participants"], [])
 
-    def test_no_non_main_and_independent_review_must_reconcile(self):
+    def test_no_non_main_or_non_hcc_contamination(self):
         src = source()
         src["scope"]["branch"] = "master"
         with self.assertRaisesRegex(Invalid, "literal-main"):
             summarize(src, as_of=NOW)
-        src["scope"]["branch"] = "main"
-        review = reviews()
-        review["decisions"][0]["credits"][0]["share_bps"] = 4000
-        with self.assertRaisesRegex(Invalid, "10,000"):
-            summarize(src, review, as_of=NOW)
-        review["decisions"][0]["reviewer"] = "synthetic-bob"
-        with self.assertRaisesRegex(Invalid, "credited person"):
-            summarize(src, review, as_of=NOW)
+        src = source()
+        src["repositories"][0]["repository"] = "other/synthetic"
+        with self.assertRaisesRegex(Invalid, "HCC"):
+            summarize(src, as_of=NOW)
 
     def test_private_output_does_not_overwrite(self):
         try:
