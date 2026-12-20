@@ -1,0 +1,28 @@
+{
+  "schema": "nextcontribution.effort-ledger.v1",
+  "year": 2026,
+  "timezone": "Europe/Istanbul",
+  "organization": "human-centered-computing",
+  "target_branch": "main",
+  "status": "empty_template",
+  "score_policy": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 100,
+    "current_default_per_eligible_merge": 1,
+    "notes": "The allowed interval is a validation constraint, not a policy assigning variable scores. Scope and rules may be updated separately."
+  },
+  "record_key": [
+    "repository",
+    "pull_request_number"
+  ],
+  "record_fields": {
+    "github_login": "Personal GitHub account that opened the PR",
+    "repository": "human-centered-computing/repository-name",
+    "pull_request_number": "Positive integer GitHub PR number",
+    "merged_at": "ISO 8601 timestamp of actual merge into main",
+    "effort_score": "Integer from 1 to 100"
+  },
+  "storage_note": "This public file is an empty template. Keep real account-level records in approved private storage. Do not populate or finalize before the calendar year closes.",
+  "records": []
+}
