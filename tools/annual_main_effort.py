@@ -85,7 +85,60 @@ def save(path, payload):
         os.unlink(tmp)
 
 
-def summarize(source, as_of=None):
+def weights_for(manifest, year, active_repos):
+    require(isinstance(manifest, dict)
+            and manifest.get("schema") == "nextcontribution.annual-repository-weights.v1"
+            and type(manifest.get("year")) is int and manifest["year"] == year
+            and manifest.get("timezone") == "Europe/Istanbul",
+            "Repository weight manifest must match the completed Istanbul year.")
+    rows = manifest.get("repositories")
+    require(isinstance(rows, list) and rows, "A nonempty repository weight list is required.")
+    weights = {}
+    for row in rows:
+        require(isinstance(row, dict), "Invalid repository weight row.")
+        name, bps = row.get("repository"), row.get("weight_basis_points")
+        require(isinstance(name, str) and REPOSITORY.fullmatch(name), "Invalid repository weight key.")
+        name = name.casefold()
+        require(name not in weights, "Duplicate repository weight.")
+        require(type(bps) is int and 0 < bps <= 10000, "Repository weights must be positive whole basis points.")
+        weights[name] = bps
+    require(set(weights) == set(active_repos),
+            "Weights must cover exactly the active repositories; missing or inactive entries found.")
+    require(sum(weights.values()) == 10000, "Repository weights must total 10000 basis points.")
+    return weights
+
+
+def weighted_report(manifest, year, repo_totals, org_snapshot, gaps):
+    if manifest is None:
+        return {"status": "not_calculated_no_annual_weights", "participants": []}
+    weights = weights_for(manifest, year, repo_totals)
+    blockers = []
+    if not org_snapshot:
+        blockers.append("not_organization_all_openers")
+    if gaps:
+        blockers.append("reported_repository_coverage_gaps")
+    if any(not data["counted_personal_github_account_units"] for data in repo_totals.values()):
+        blockers.append("active_repository_has_no_counted_personal_accounts")
+    rows = [{"repository": repo, "weight_basis_points": bps} for repo, bps in sorted(weights.items())]
+    if blockers:
+        return {"status": "blocked", "reasons": blockers, "repositories": rows, "participants": []}
+    accounts = defaultdict(Fraction)
+    breakdown = defaultdict(list)
+    for repo, bps in sorted(weights.items()):
+        data = repo_totals[repo]
+        counted = data["counted_personal_github_account_units"]
+        for account, units in sorted(data["units_by_account"].items()):
+            share = Fraction(units * bps, counted * 10000)
+            accounts[account] += share
+            breakdown[account].append({"repository": repo, "weighted_share": exact(share)})
+    require(sum(accounts.values(), Fraction()) == 1, "Weighted shares do not reconcile.")
+    return {"status": "calculated_visible_scope_only", "repositories": rows,
+            "participants": [{"account": account, "weighted_share": exact(share),
+                              "weighted_percent": exact(100 * share), "components": breakdown[account]}
+                             for account, share in sorted(accounts.items())]}
+
+
+def summarize(source, as_of=None, repository_weights=None):
     now = (as_of or datetime.now(timezone.utc)).astimezone(ZONE)
     require(isinstance(source, dict) and source.get("schema") == CANDIDATE_SCHEMA,
             "Use a GitHub-main effort candidate snapshot.")
@@ -163,15 +216,25 @@ def summarize(source, as_of=None):
         merges[key] = rec
     accounts = defaultdict(int)
     unresolved = defaultdict(int)
+    repo_totals = {}
     details = []
     for key in sorted(merges):
         r = merges[key]
+        repo = key.rsplit("#", 1)[0]
+        totals = repo_totals.setdefault(repo, {"main_merged_pr_count": 0,
+            "counted_personal_github_account_units": 0, "units_by_account": {}, "unresolved_openers_by_reason": {}})
+        totals["main_merged_pr_count"] += 1
         line = {"work_key": key, "merged_at": r["timestamp"].isoformat(),
                 "main_merge_commit": r["sha"], "attribution": r["status"]}
         if r["opener"] is None:
             unresolved[r["status"]] += 1
+            reasons = totals["unresolved_openers_by_reason"]
+            reasons[r["status"]] = reasons.get(r["status"], 0) + 1
         else:
             accounts[r["opener"]] += 1
+            totals["counted_personal_github_account_units"] += 1
+            units_by_account = totals["units_by_account"]
+            units_by_account[r["opener"]] = units_by_account.get(r["opener"], 0) + 1
             line["account"] = r["opener"]
         details.append(line)
     imported, counted = len(merges), sum(accounts.values())
@@ -188,18 +251,25 @@ def summarize(source, as_of=None):
                               "share_of_counted_account_units": exact(Fraction(amount, counted)),
                               "percent_of_counted_account_units": exact(Fraction(100 * amount, counted))}
                              for account, amount in sorted(accounts.items())],
+            "active_repository_counts": repo_totals, "repository_weighting": weighted_report(
+                repository_weights, year, repo_totals,
+                account_scope == "all_openers" and org == ORG
+                and scope.get("kind") == "organization_visible_to_credentials", gaps),
             "work_units": details}
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--candidates", required=True, help="Private scanner output, merged-PR-only mode.")
+    p.add_argument("--repository-weights", help="Private approved annual repository weights JSON; omitted for raw counts.")
     p.add_argument("--output", required=True, help="New private annual summary filename.")
     a = p.parse_args(argv)
     try:
         require(not any(os.environ.get(k) for k in ("CI", "GITHUB_ACTIONS")),
                 "Public CI accepts only synthetic tests; use an authorized private runner for reports.")
-        report = summarize(read(a.candidates))
+        weights = read(a.repository_weights) if a.repository_weights else None
+        require(not a.repository_weights or isinstance(weights, dict), "Invalid repository weight manifest.")
+        report = summarize(read(a.candidates), repository_weights=weights)
         save(private(a.output), report)
     except (Invalid, OSError, ValueError) as e:
         p.exit(1, (str(e) if isinstance(e, Invalid) else "Invalid input or private output is unavailable.")
