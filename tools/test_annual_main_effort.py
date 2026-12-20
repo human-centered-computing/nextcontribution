@@ -42,8 +42,8 @@ class TestAnnualMainEffort(unittest.TestCase):
         self.assertEqual(r["counted_personal_github_account_units"], 2)
         self.assertEqual(r["unresolved_openers_by_reason"],
                          {"unresolved_bot_opener": 1, "unresolved_missing_or_unknown_opener": 1})
-        self.assertIn(MISSING, r["coverage_gaps"])
-        self.assertEqual(r["scope_status"], "visible_scope_with_reported_gaps")
+        self.assertEqual(r["excluded_repositories"][MISSING], "main_not_present_at_scan")
+        self.assertEqual(r["scope_status"], "all_openers_in_scanned_repositories")
 
     def test_each_personal_opener_gets_one_unit_for_own_pr(self):
         src = source()
@@ -139,6 +139,10 @@ class TestAnnualMainEffort(unittest.TestCase):
     def test_refuse_weighting_after_a_reported_gap_or_zero_eligible(self):
         src, weights = self.two_repos()
         src["repositories"].append({"repository": MISSING, "branch": "main", "status": "main_not_present_at_scan"})
+        valid = summarize(src, as_of=NOW, repository_weights=weights)
+        self.assertEqual(valid["excluded_repositories"][MISSING], "main_not_present_at_scan")
+        self.assertEqual(valid["repository_weighting"]["status"], "calculated_visible_scope_only")
+        src["repositories"][-1]["status"] = "unknown_coverage"
         report = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]
         self.assertEqual(report["reasons"], ["reported_repository_coverage_gaps"])
         self.assertEqual(report["participants"], [])
