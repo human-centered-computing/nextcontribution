@@ -100,7 +100,7 @@ def weights_for(manifest, year, active_repos):
         require(isinstance(name, str) and REPOSITORY.fullmatch(name), "Invalid repository weight key.")
         name = name.casefold()
         require(name not in weights, "Duplicate repository weight.")
-        require(type(bps) is int and 0 < bps <= 10000, "Repository weights must be positive whole basis points.")
+        require(type(bps) is int and 0 <= bps <= 10000, "Repository weights must be nonnegative whole basis points.")
         weights[name] = bps
     require(set(weights) == set(active_repos),
             "Weights must cover exactly the active repositories; missing or inactive entries found.")
@@ -117,7 +117,8 @@ def weighted_report(manifest, year, repo_totals, org_snapshot, gaps):
         blockers.append("not_organization_all_openers")
     if gaps:
         blockers.append("reported_repository_coverage_gaps")
-    if any(not data["counted_personal_github_account_units"] for data in repo_totals.values()):
+    if any(weights[repo] and not data["counted_personal_github_account_units"]
+           for repo, data in repo_totals.items()):
         blockers.append("active_repository_has_no_counted_personal_accounts")
     rows = [{"repository": repo, "weight_basis_points": bps} for repo, bps in sorted(weights.items())]
     if blockers:
@@ -127,6 +128,8 @@ def weighted_report(manifest, year, repo_totals, org_snapshot, gaps):
     for repo, bps in sorted(weights.items()):
         data = repo_totals[repo]
         counted = data["counted_personal_github_account_units"]
+        if not bps and not counted:
+            continue
         for account, units in sorted(data["units_by_account"].items()):
             share = Fraction(units * bps, counted * 10000)
             accounts[account] += share
