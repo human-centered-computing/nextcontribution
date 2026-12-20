@@ -9,7 +9,7 @@
     "type": "integer",
     "minimum": 1,
     "maximum": 100,
-    "assignment": "One explicit effort score for each eligible PR actually merged into main. Ask at merge. There is no default score; leave unscored records pending.",
+    "assignment": "The personal GitHub account recorded by GitHub as having actually merged the PR into main assigns the explicit effort score. Credit is recorded for the account that opened the PR. There is no default; if the merger or score is missing, or the merger is a bot, keep the record pending.",
     "interpretation": "An estimate of effort, not measured human benefit."
   },
   "record_key": [
@@ -22,8 +22,9 @@
     "pull_request_number": "Positive integer GitHub PR number",
     "merged_at": "ISO 8601 timestamp of actual merge into main",
     "effort_score": "Explicit integer from 1 to 100; omit until assigned",
-    "scored_by": "Authorized assessor's GitHub account when assigned",
-    "scored_at": "ISO 8601 assessment timestamp when assigned"
+    "scored_by": "Must match the GitHub account recorded in merged_by",
+    "scored_at": "ISO 8601 assessment timestamp when assigned",
+    "merged_by": "Personal GitHub account actually recorded as merging the PR"
   },
   "storage_note": "This public file is an empty template. Keep real account-level records in approved private storage. Do not finalize the 2026 annual calculation before the year closes.",
   "records": []
