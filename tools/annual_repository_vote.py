@@ -183,13 +183,15 @@ def tally(membership, eligibility, ballot_bundle, year, now):
     quota = {repo: divmod(yes * 10_000, denominator) for repo, yes in total.items()}
     result = {repo: bps for repo, (bps, _) in quota.items()}
     remainder = 10_000 - sum(result.values())
-    # Largest remainder, then canonical repository name for exact ties.
+    # Largest-remainder DISPLAY rounding. Equal authoritative ratios stay equal.
     ordered = sorted(repos, key=lambda repo: (-quota[repo][1], repo))
     for repo in ordered[:remainder]:
         result[repo] += 1
     return {
         "schema": OUTPUT, "year": year, "timezone": TZ_NAME, "organization": ORG,
-        "repositories": [{"repository": repo, "weight_basis_points": result[repo]} for repo in repos],
+        "total_yes": denominator, "weight_basis_points_display_only": True,
+        "repositories": [{"repository": repo, "yes_votes": total[repo],
+                          "weight_basis_points": result[repo]} for repo in repos],
         "tally_summary": {"valid_ballots": accepted, "yes_responses": denominator,
                           "excluded_by_reason": dict(sorted(rejected.items()))},
     }

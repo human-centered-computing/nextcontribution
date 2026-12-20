@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 import stat
 import tempfile
@@ -45,6 +46,11 @@ class RepositoryVoteTest(unittest.TestCase):
         inputs = closed_inputs([ballot(3, yes(B)), ballot(2, yes(C)), ballot(1, yes(A))])
         result = tally(*inputs, YR, CLOSED)
         self.assertEqual(result["schema"], OUTPUT)
+        self.assertEqual(result["total_yes"], 3)
+        self.assertIs(result["weight_basis_points_display_only"], True)
+        self.assertEqual([i["yes_votes"] for i in result["repositories"]], [1,1,1,0])
+        self.assertEqual([Fraction(i["yes_votes"], result["total_yes"]) for i in result["repositories"]],
+                         [Fraction(1,3)]*3+[Fraction(0)])
         self.assertEqual(result["tally_summary"], {"valid_ballots": 3, "yes_responses": 3, "excluded_by_reason": {}})
         self.assertEqual({x["repository"]: x["weight_basis_points"] for x in result["repositories"]},
                          {A: 3334, B: 3333, C: 3333, D: 0})
@@ -58,6 +64,8 @@ class RepositoryVoteTest(unittest.TestCase):
         result = tally(m,e,b,YR,CLOSED)
         self.assertEqual(result["tally_summary"], {"valid_ballots":3,"yes_responses":3,"excluded_by_reason":{}})
         self.assertEqual([x["weight_basis_points"] for x in result["repositories"]], [6667,3333,0,0])
+        self.assertEqual(result["total_yes"], 3)
+        self.assertEqual([x["yes_votes"] for x in result["repositories"]], [2,1,0,0])
 
     def test_istanbul_window_is_inclusive_start_exclusive_end(self):
         inputs = closed_inputs([ballot(1, yes(A), START), ballot(2, yes(B), LAST),
