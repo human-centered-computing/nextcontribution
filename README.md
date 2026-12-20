@@ -2,7 +2,7 @@
 
 # NextContribution
 
-[Workflow and algorithm](docs/WORKFLOW.md)
+[Workflow and algorithm](docs/WORKFLOW.md) · [Annual GitHub effort evidence](docs/GITHUB-EFFORT.md)
 
 **Every Effort Visible. Every Contribution Valued.**
 

@@ -1,0 +1,21 @@
+name: GitHub effort collector checks
+'on':
+  pull_request:
+    paths:
+      - tools/github_effort.py
+      - tools/test_github_effort.py
+      - docs/GITHUB-EFFORT.md
+      - .github/workflows/github-effort.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run synthetic calendar, grouping, pagination and output checks
+        run: python3 -m unittest discover -s tools -p test_github_effort.py -v
