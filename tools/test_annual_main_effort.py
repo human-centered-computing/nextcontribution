@@ -259,6 +259,13 @@ class TestAnnualMainEffort(unittest.TestCase):
             self.assertEqual(r["effort_scoring"]["unresolved_merger_work_keys"], [f"{REPO}#1"])
             self.assertEqual(r["repository_weighting"]["participants"], [])
 
+    def test_history_is_audit_metadata_not_independent_score(self):
+        src, weights = self.two_repos()
+        ledger = make_ledger(src)
+        baseline = summarize(src, as_of=NOW, repository_weights=weights, effort_ledger=ledger)
+        ledger["records"][0].update(score_history=[{"effort_score": 1}, {"effort_score": 100}])
+        self.assertEqual(summarize(src, as_of=NOW, repository_weights=weights, effort_ledger=ledger), baseline)
+
     def test_private_output_does_not_overwrite(self):
         try:
             td = tempfile.TemporaryDirectory()
