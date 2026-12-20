@@ -127,7 +127,7 @@ class TestAnnualMainEffort(unittest.TestCase):
                  ("exactly", lambda w: w["repositories"].pop()),
                  ("Duplicate", lambda w: w["repositories"].append(dict(w["repositories"][0]))),
                  ("total", lambda w: w["repositories"][0].update(weight_basis_points=2999)),
-                 ("positive", lambda w: w["repositories"][0].update(weight_basis_points=True)),
+                 ("nonnegative", lambda w: w["repositories"][0].update(weight_basis_points=True)),
                  ("exactly", lambda w: w["repositories"][0].update(repository=MISSING))]
         for message, edit in edits:
             with self.subTest(message=message):
@@ -154,6 +154,15 @@ class TestAnnualMainEffort(unittest.TestCase):
         src["scope"]["kind"] = "explicit_repository_allowlist"
         reasons = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]["reasons"]
         self.assertIn("not_organization_all_openers", reasons)
+
+    def test_zero_weight_allowed_even_if_no_personal_opener(self):
+        src, weights = self.two_repos()
+        src["candidates"][-1].update(github_opener_type="Bot", github_opener_login="synthetic[bot]")
+        weights["repositories"][0]["weight_basis_points"] = 10000
+        weights["repositories"][1]["weight_basis_points"] = 0
+        r = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]
+        self.assertEqual(r["status"], "calculated_visible_scope_only")
+        self.assertEqual([exact(v["weighted_percent"]) for v in r["participants"]], [50, 50])
 
     def test_private_output_does_not_overwrite(self):
         try:
