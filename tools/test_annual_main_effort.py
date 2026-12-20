@@ -104,9 +104,10 @@ class TestAnnualMainEffort(unittest.TestCase):
         src["candidates"].append({**item(1, "synthetic-alice"), "candidate_id": f"{two}#1"})
         src["candidate_count"] = len(src["candidates"])
         weights = {"schema": "nextcontribution.annual-repository-weights.v1", "year": 2026,
-                   "timezone": "Europe/Istanbul", "repositories": [
-                       {"repository": REPO, "weight_basis_points": 3000},
-                       {"repository": two, "weight_basis_points": 7000}]}
+                   "timezone": "Europe/Istanbul", "total_yes": 10, "weight_basis_points_display_only": True,
+                   "repositories": [
+                       {"repository": REPO, "weight_basis_points": 3000, "yes_votes": 3},
+                       {"repository": two, "weight_basis_points": 7000, "yes_votes": 7}]}
         return src, weights
 
     def test_exact_weighted_share_and_raw_counts(self):
@@ -160,9 +161,30 @@ class TestAnnualMainEffort(unittest.TestCase):
         src["candidates"][-1].update(github_opener_type="Bot", github_opener_login="synthetic[bot]")
         weights["repositories"][0]["weight_basis_points"] = 10000
         weights["repositories"][1]["weight_basis_points"] = 0
+        weights["repositories"][0]["yes_votes"] = 10
+        weights["repositories"][1]["yes_votes"] = 0
         r = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]
         self.assertEqual(r["status"], "calculated_visible_scope_only")
         self.assertEqual([exact(v["weighted_percent"]) for v in r["participants"]], [50, 50])
+
+    def test_equal_yes_yields_equal_exact_weights_despite_display_rounding(self):
+        src, weights = self.two_repos()
+        third = "human-centered-computing/third-synthetic"
+        src["repositories"].append({"repository": third, "branch": "main", "status": "scanned", "main_tip": "c"*40})
+        src["candidates"][1]["github_opener_login"] = "synthetic-alice"
+        src["candidates"][-1]["github_opener_login"] = "synthetic-bob"
+        src["candidates"].append({**item(1, "synthetic-charlie"), "candidate_id": f"{third}#1"})
+        src["candidate_count"] += 1
+        weights["total_yes"] = 3
+        weights["repositories"].append({"repository": third})
+        for row, bps in zip(weights["repositories"], (3334, 3333, 3333)):
+            row.update(weight_basis_points=bps, yes_votes=1)
+        result = summarize(src, as_of=NOW, repository_weights=weights)["repository_weighting"]
+        self.assertEqual([exact(r["weighted_share"]) for r in result["participants"]], [Fraction(1,3)] * 3)
+        self.assertEqual([exact(r["exact_repository_weight"]) for r in result["repositories"]], [Fraction(1,3)] * 3)
+        weights["repositories"][0]["yes_votes"] = 2
+        with self.assertRaisesRegex(Invalid, "do not match"):
+            summarize(src, as_of=NOW, repository_weights=weights)
 
     def test_private_output_does_not_overwrite(self):
         try:
