@@ -11,8 +11,8 @@ from github_effort import (EmptyRepository, ScanError, discover_org, gh_get, mai
                            pages, safe_write, scan, window, iso)
 
 REPO = "example/module"
-USER = {"type": "User", "login": "Candidate"}
-OTHER = {"type": "User", "login": "someone-else"}
+USER = {"type": "User", "login": "Candidate", "id": 101}
+OTHER = {"type": "User", "login": "someone-else", "id": 102}
 BOT = {"type": "Bot", "login": "Candidate"}
 UTC = timezone.utc
 NEXT_YEAR = datetime(2026, 12, 31, 21, 0, tzinfo=UTC)
@@ -207,6 +207,18 @@ class GitHubEffortTest(unittest.TestCase):
         human, bot, unknown = report["candidates"]
         self.assertEqual(human["main_merge_commit"], "1"*40)
         self.assertEqual(human["github_opener_login"], "Candidate")
+        self.assertEqual(human["github_opener_id"], 101)
+        self.assertIsNone(unknown["github_opener_id"])
+        original = fixture[root + "/pulls/1"]
+        for invalid in (True, 0, -1, "101"):
+            with self.subTest(invalid=invalid):
+                fixture[root + "/pulls/1"] = {**original, "user": {**USER, "id": invalid}}
+                result = scan(get, [REPO], None, 2026, NEXT_YEAR, merged_prs_only=True)
+                self.assertIsNone(result["candidates"][0]["github_opener_id"])
+        fixture[root + "/pulls/1"] = {**original, "user": OTHER}
+        with self.assertRaisesRegex(ScanError, "opener identity changed"):
+            scan(get, [REPO], None, 2026, NEXT_YEAR, merged_prs_only=True)
+        fixture[root + "/pulls/1"] = original
         self.assertEqual(human["merger"], {"status": "github_user_candidate", "github_user_id": 9001,
                                          "login": "other-merger", "account_type": "User"})
         self.assertEqual(bot["merger"]["status"], "non_user_account")
