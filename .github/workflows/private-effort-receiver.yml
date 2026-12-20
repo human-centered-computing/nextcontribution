@@ -1,0 +1,19 @@
+name: Private effort receiver checks
+on:
+  pull_request:
+    paths:
+      - 'tools/private_effort_receiver.py'
+      - 'tools/test_private_effort_receiver.py'
+      - 'tools/record_effort.py'
+      - 'tools/github_effort.py'
+      - '.github/workflows/private-effort-receiver.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools -p test_private_effort_receiver.py -v
