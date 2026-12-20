@@ -26,9 +26,9 @@ The annual candidate run belongs on 1 January (Istanbul) after the prior year cl
 
 The formula and file formats are exercised by [synthetic examples](../tools/test_annual_main_effort.py). No benefit weights, financial calculation, or allocation state is involved.
 
-## Optional annual repository weighting
+## Official effort share: private scores and repository weights
 
-Omit `--repository-weights` to get only raw counts and diagnostic percentages. The report includes counts and unresolved accounts **by repository**. For a weighted result, provide a private weight manifest for the completed year. This can be produced from the authorized 31 December HCC member poll: each eligible member submits one ballot covering all repositories with Yes/No answers. The tally and live poll are separate from this reporting tool. Example (synthetic repository names and weights, not a default or recommendation):
+Omit `--repository-weights` to get only raw counts and diagnostic percentages. The report includes counts and unresolved accounts **by repository**. For a weighted result, both a trusted private score ledger and a private weight manifest are required. Provide the weight manifest for the completed year. This can be produced from the authorized 31 December HCC member poll: each eligible member submits one ballot covering all repositories with Yes/No answers. The tally and live poll are separate from this reporting tool. Example (synthetic repository names and weights, not a default or recommendation):
 
 ```json
 {
@@ -44,8 +44,34 @@ Omit `--repository-weights` to get only raw counts and diagnostic percentages. T
 }
 ```
 
-Add `--repository-weights "$HOME/.nextcontribution/2026-repository-weights.json"` to the normalizer command. For each repository, an account's exact effort share is its merged PRs divided by all counted personal-account PRs in that repository, multiplied by the repository's exact weight, computed as its Yes count divided by the total Yes count across repositories. An account's overall weighted share is the sum of those contributions. For example, 1 of 2 eligible PRs in the 30% repository and 1 of 1 in the 70% repository gives 85%. Do not mistake raw organization-visible percentages for weighted shares.
+Add `--repository-weights "$HOME/.nextcontribution/2026-repository-weights.json"` to the normalizer command. For each repository, divide an account's recorded effort points by all eligible recorded effort points in the repository, then multiply by the repository's exact weight, computed as its Yes count divided by the total Yes count across repositories. An account's overall weighted share is the sum of those contributions. For example, 25 of 100 points in the 30% repository and every point in the 70% repository gives 77.5%, regardless of PR counts. Do not mistake raw organization-visible percentages for weighted shares.
 
 A manifest must cover exactly the repositories with at least one observed actual main merge that year, once each; nonnegative integer Yes counts must sum to the positive exact total Yes. Nonnegative integer basis points are display-only and must sum to 10,000. Equal Yes counts produce equal exact weights even when display rounding differs. A zero-weight repository is still included in the manifest and raw counts, but contributes no weighted share. Weights are never guessed, inherited, or derived from PR volume. If repository discovery is not organization-wide for all openers, an unknown repository coverage gap is reported, or a positive-weight active repository has no eligible personal opener, the output retains raw counts but supplies no weighted participants. Even a successful weighted result is labeled for the visible scope only; credentials cannot establish inclusion of repositories invisible to them. Bots and unknown openers remain separate, not silently assigned. This calculation does not determine human benefit, eligibility for a payout, or coin amounts.
 
 A repository proven to lack literal `main` at scan time by the collector's paginated branch query, or created only after the reporting window, is explicitly listed as excluded rather than treated as an active weighting entry. This does not reconstruct a `main` branch deleted before the scan. Authorization and rate-limit failures are collector errors, not proof a branch is absent.
+
+## Private score ledger
+
+Record the actual GitHub `User` account merger's explicit 1–100 integer effort score for each eligible personal-account PR as it is merged into literal `main`. The routine does not guess a score, assign one point per PR, give scoring authority to a substitute, or evaluate human benefit. The scorer must be the `merged_by` GitHub User from the verified pull-request detail. This checks provenance against the GitHub account record; it does not independently prove who controlled that account or who wrote a local ledger.
+
+```json
+{
+  "schema": "nextcontribution.effort-ledger.v1",
+  "year": 2026,
+  "timezone": "Europe/Istanbul",
+  "target_branch": "main",
+  "organization": "human-centered-computing",
+  "records": [
+    {
+      "github_login": "synthetic-alice",
+      "repository": "human-centered-computing/example-a",
+      "pull_request_number": 12,
+      "merged_at": "2026-05-01T11:00:00Z",
+      "effort_score": 25,
+      "scored_by": "synthetic-maintainer"
+    }
+  ]
+}
+```
+
+Pass `--effort-ledger "$HOME/.nextcontribution/2026-effort-ledger.json"` alongside the repository weights. The normalizer compares the repository, PR number, personal opener and exact merge instant to the collector; duplicate, conflicting, mismatched and out-of-scope scores are rejected. `scored_by` must match the merge actor case-insensitively; if optional `scored_by_github_user_id` is present, it must also match. Scorer metadata remains in the ledger, not the output. Bot, missing or historic unverified merger fields cannot authorize scores; those PRs stay pending. Missing records remain missing, including in zero-weight repositories. While any eligible scores are missing, the report exposes raw counts and missing PR keys but cannot produce official weighted participant shares. Collect and record during 2026; calculate the closed-year report in 2027, starting January 1 (Istanbul).
