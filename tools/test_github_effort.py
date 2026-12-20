@@ -158,6 +158,7 @@ class GitHubEffortTest(unittest.TestCase):
         report = scan(get, ["example/archived", "example/new"], "candidate", 2026, NEXT_YEAR, org="example")
         self.assertEqual(report["scope"], {
             "kind": "organization_visible_to_credentials", "organization": "example", "branch": "main",
+            "merged_prs_only": False, "account_scope": "single_login",
             "repositories_in_scope": 2, "repositories_scanned": 0, "repositories_without_main": 1,
             "repositories_created_after_window": 1,
         })
@@ -167,6 +168,62 @@ class GitHubEffortTest(unittest.TestCase):
         self.assertEqual(new["status"], "created_after_window")
         self.assertIsNone(report["candidate_count"])
         self.assertNotIn("candidates", archived)
+
+    def test_official_all_openers_qualifies_without_review_or_commit_calls(self):
+        root = "repos/" + REPO
+        main = {"ref": "main"}
+        in_year = "2026-12-31T20:59:59Z"
+        next_year = "2026-12-31T21:00:00Z"
+        rows = [
+            item(1, 1001, "2025-12-30T00:00:00Z", USER, base=main, state="closed", merged_at=in_year),
+            item(2, 1002, in_year, {"login": "app[bot]", "type": "Bot"},
+                 base=main, state="closed", merged_at=in_year, merge_commit_sha="2"*40),
+            item(3, 1003, in_year, None, base=main, state="closed",
+                 merged_at=in_year, merge_commit_sha="3"*40),
+            item(4, 1004, in_year, OTHER, base=main, state="closed",
+                 merged_at=next_year, merge_commit_sha="4"*40),
+            item(5, 1005, in_year, OTHER, base={"ref":"develop"}, state="closed",
+                 merged_at=in_year, merge_commit_sha="5"*40),
+            item(6, 1006, in_year, OTHER, base=main, state="closed", merged_at=None),
+        ]
+        fixture = {root: {}, root + "/branches": [{"name": "main", "commit": {"sha": "9"*40}}],
+                   root + "/pulls": rows, root + "/pulls/1": {"base": main, "merged_at": in_year,
+                                                             "merge_commit_sha": "1"*40}}
+        def get(path, params):
+            return fixture[path]
+        report = scan(get, [REPO], None, 2026, NEXT_YEAR, merged_prs_only=True)
+        self.assertIsNone(report["account"])
+        self.assertEqual(report["scope"]["account_scope"], "all_openers")
+        self.assertTrue(report["scope"]["merged_prs_only"])
+        self.assertEqual(report["candidate_count"], 3)
+        human, bot, unknown = report["candidates"]
+        self.assertEqual(human["main_merge_commit"], "1"*40)
+        self.assertEqual(human["github_opener_login"], "Candidate")
+        self.assertEqual(bot["opener_attribution_status"], "bot_or_nonhuman_or_unknown_account")
+        self.assertEqual(unknown["opener_attribution_status"], "missing_opener")
+        self.assertTrue(all(row["requires_human_verification"] for row in report["candidates"]))
+        self.assertTrue(all(row["evidence"] == [{
+            "role": "verified_main_merge", "github_id": int(row["candidate_id"].split("#")[-1]) + 1000,
+            "occurred_at": in_year,
+        }] for row in report["candidates"]))
+
+    def test_official_single_login_no_automatic_merger_credit(self):
+        root = "repos/" + REPO
+        main = {"ref":"main"}
+        when = "2026-01-02T00:00:00Z"
+        rows = [
+            item(1, 1001, when, OTHER, base=main, state="closed", merged_at=when,
+                 merged_by=USER, merge_commit_sha="1"*40),
+            item(2, 1002, when, USER, base=main, state="closed", merged_at=when,
+                 merged_by=OTHER, merge_commit_sha="2"*40),
+        ]
+        fixture = {root: {"has_issues": False}, root + "/branches": [{"name":"main","commit":{"sha":"9"*40}}],
+                   root + "/pulls":rows, root + "/pulls/2/reviews":[]}
+        report = scan(lambda path, _: fixture[path], [REPO], "candidate", 2026, NEXT_YEAR,
+                      merged_prs_only=True)
+        self.assertEqual([row["candidate_id"] for row in report["candidates"]], [REPO+"#2"])
+        self.assertEqual(report["candidates"][0]["github_opener_type"], "User")
+        self.assertEqual(report["scope"]["account_scope"], "single_login")
 
     def test_empty_repository_requires_provider_status_and_message(self):
         endpoint = "repos/example/empty/commits"

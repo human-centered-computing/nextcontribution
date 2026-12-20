@@ -103,11 +103,14 @@ def discover_org(get, org):
         raise ScanError("No organization-owned repositories visible to the current credentials.")
     return sorted(found)
 
-def scan(get, repos, login, year, generated_at, org=None):
+def scan(get, repos, login, year, generated_at, org=None, merged_prs_only=False):
     start, end = window(year)
     rows = {}
     report_repos = []
-    account = login.casefold()
+    all_openers = login is None
+    if all_openers and not merged_prs_only:
+        raise ScanError("All openers requires merged PRs only.")
+    account = login.casefold() if login is not None else None
 
     def own_in_year(when):
         return bool(when) and start <= timestamp(when) < end
@@ -156,20 +159,36 @@ def scan(get, repos, login, year, generated_at, org=None):
             raise ScanError("Invalid main branch tip.")
 
         qualified = {}
-        related_issues = metadata.get("has_issues") is not False
+        related_issues = not all_openers and metadata.get("has_issues") is not False
         # The date for a qualifying merged PR is the server's merged_at, not
         # its creation date, closed_at, author date or the identity of the merger.
         for pull in pages(get, prefix + "/pulls", state="closed", base="main", sort="created", direction="asc"):
             number = int(pull["number"])
             if number in qualified or (pull.get("base") or {}).get("ref") != "main" or pull.get("state") != "closed":
                 continue
-            merged = pull.get("merged_at") if "merged_at" in pull else get(prefix + f"/pulls/{number}", {})["merged_at"]
+            opener_matches = matches(pull)
+            if merged_prs_only and not all_openers and not opener_matches:
+                continue
+            detail = pull if "merged_at" in pull else get(prefix + f"/pulls/{number}", {})
+            merged = detail["merged_at"]
             if not own_in_year(merged):
                 continue
-            qualified[number] = iso(timestamp(merged))
-            if matches(pull):
+            merge_sha = detail.get("merge_commit_sha")
+            if merged_prs_only and merge_sha is None and detail is pull:
+                detail = get(prefix + f"/pulls/{number}", {})
+                if detail.get("merged_at") != merged or (detail.get("base") or {}).get("ref") != "main":
+                    raise ScanError("Merge evidence changed during collection.")
+                merge_sha = detail.get("merge_commit_sha")
+            if merged_prs_only and (not isinstance(merge_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", merge_sha)):
+                raise ScanError("No valid merge commit identity for a qualifying pull request.")
+            opener = pull.get("user") or {}
+            qualified[number] = (iso(timestamp(merged)), merge_sha, opener)
+            if opener_matches:
                 add_pull(repo, number, "opened_pull_request", pull["created_at"], pull["id"])
                 add_pull(repo, number, "merged_to_main_for_opener", merged, pull["id"])
+            if all_openers:
+                add_pull(repo, number, "verified_main_merge", merged, pull["id"])
+                continue
             for review in pages(get, prefix + f"/pulls/{number}/reviews"):
                 when = review.get("submitted_at")
                 if when and review.get("state") not in {"PENDING", "DISMISSED"} and matches(review):
@@ -188,7 +207,7 @@ def scan(get, repos, login, year, generated_at, org=None):
         # Filter Git commit author dates locally. These dates are not verified
         # push/merge dates. Reachability is relative to the pinned main tip.
         seen_commits = set()
-        for commit in pages(get, prefix + "/commits", sha=tip, author=login):
+        for commit in (() if merged_prs_only else pages(get, prefix + "/commits", sha=tip, author=login)):
             if not matches(commit, "author"):
                 continue
             when = commit["commit"]["author"]["date"]
@@ -218,12 +237,23 @@ def scan(get, repos, login, year, generated_at, org=None):
                     "evidence": {("authored_main_commit", commit_id): {"role": "authored_main_commit",
                                  "github_id": commit_id, "occurred_at": iso(timestamp(when))}},
                 }
-        for number, merged in qualified.items():
+        for number, (merged, merge_sha, opener) in qualified.items():
             row = rows.get(f"{repo}#{number}")
             if row is not None:
                 row["main_merged_at"] = merged
+                if merged_prs_only:
+                    row["main_merge_commit"] = merge_sha
+                    row["github_opener_login"] = opener.get("login") or None
+                    row["github_opener_type"] = opener.get("type") or None
+                    row["requires_human_verification"] = True
+                    row["opener_attribution_status"] = (
+                        "missing_opener" if not row["github_opener_login"] else
+                        "opener_not_verified" if row["github_opener_type"] == "User" else
+                        "bot_or_nonhuman_or_unknown_account"
+                    )
         report_repos.append({**reported, "status": "scanned", "main_tip": tip,
-                             "related_issue_timeline": "scanned" if related_issues else "disabled_by_repository",
+                             "related_issue_timeline": ("not_requested_all_openers" if all_openers else
+                                                        "scanned" if related_issues else "disabled_by_repository"),
                              "candidates": len(rows) - before})
     candidates = sorted(rows.values(), key=lambda r: r["candidate_id"])
     for row in candidates:
@@ -239,7 +269,9 @@ def scan(get, repos, login, year, generated_at, org=None):
         "account": login,
         "scope": {
             "kind": "organization_visible_to_credentials" if org else "explicit_repository_allowlist",
-            "organization": org, "branch": "main", "repositories_in_scope": len(report_repos),
+            "organization": org, "branch": "main", "merged_prs_only": merged_prs_only,
+            "account_scope": "all_openers" if all_openers else "single_login",
+            "repositories_in_scope": len(report_repos),
             "repositories_scanned": scanned, "repositories_without_main": missing_main,
             "repositories_created_after_window": sum(repo["status"] == "created_after_window" for repo in report_repos),
         },
@@ -268,8 +300,13 @@ def main(argv=None, now=None):
     scope.add_argument("--repo", type=repo_name, action="append",
                        help="Explicit authorized owner/repository; repeat for each repository.")
     scope.add_argument("--org", help="Organization slug; scans only its repos visible to this credential.")
-    p.add_argument("--login", required=True, help="GitHub username whose evidence should be collected.")
+    accounts = p.add_mutually_exclusive_group(required=True)
+    accounts.add_argument("--login", help="GitHub username whose evidence should be collected.")
+    accounts.add_argument("--all-openers", action="store_true",
+                          help="All in-year main-merged PR openers, without review or commit requests.")
     p.add_argument("--year", type=int, help="Closed Istanbul calendar year; defaults to last year.")
+    p.add_argument("--merged-prs-only", action="store_true",
+                   help="Only your in-year main-merged PR candidates; no standalone commit scan.")
     p.add_argument("--output", required=True, type=Path, help="New private JSON file outside the repository.")
     a = p.parse_args(argv)
     now = now or datetime.now(tz=UTC)
@@ -277,7 +314,9 @@ def main(argv=None, now=None):
     year = a.year if a.year is not None else local_year - 1
     if a.org and not LOGIN.fullmatch(a.org):
         p.error("Invalid GitHub organization slug.")
-    if not LOGIN.fullmatch(a.login):
+    if a.all_openers and not a.merged_prs_only:
+        p.error("--all-openers requires --merged-prs-only.")
+    if a.login is not None and not LOGIN.fullmatch(a.login):
         p.error("Invalid GitHub username.")
     if not 2008 <= year < local_year:
         p.error("Only closed calendar years can be collected (Europe/Istanbul).")
@@ -291,7 +330,7 @@ def main(argv=None, now=None):
     try:
         org = a.org.casefold() if a.org else None
         repos = discover_org(gh_get, org) if org else a.repo
-        report = scan(gh_get, repos, a.login, year, now, org=org)
+        report = scan(gh_get, repos, a.login, year, now, org=org, merged_prs_only=a.merged_prs_only)
         safe_write(output, report)
     except (ScanError, argparse.ArgumentTypeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         p.exit(1, "Collection incomplete or output unavailable. No new report was written. "
