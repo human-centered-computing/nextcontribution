@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Summarize annual HCC main-merge effort evidence on a private runner.
 
-One qualifying merged PR is one account work unit, not one point per
-commit, an award, a merit grade, or automatic proof of human authorship.
+Raw merges are evidence, not points. Weighted effort uses authorized
+1–100 scores for qualifying personal-account PRs, without coin allocation.
 """
 import argparse
 from collections import defaultdict
@@ -114,7 +114,56 @@ def weights_for(manifest, year, active_repos):
     return total_yes, weights
 
 
-def weighted_report(manifest, year, repo_totals, org_snapshot, gaps):
+def merger_identity(body):
+    if not isinstance(body, dict) or body.get("status") != "github_user_candidate":
+        return None
+    numeric_id, user = body.get("github_user_id"), body.get("login")
+    require(body.get("account_type") == "User" and type(numeric_id) is int and numeric_id > 0,
+            "Invalid GitHub User merger identity.")
+    return (login(user), numeric_id)
+
+
+def score_ledger(ledger, year, merges):
+    eligible = {key: row for key, row in merges.items() if row["opener"] is not None}
+    unresolved = sorted(key for key, row in eligible.items() if row["merger"] is None)
+    if ledger is None:
+        return {"status": "not_supplied", "scored_pr_count": 0, "missing_work_keys": sorted(eligible),
+                "unresolved_merger_work_keys": unresolved}, {}
+    require(isinstance(ledger, dict) and ledger.get("schema") == "nextcontribution.effort-ledger.v1"
+            and type(ledger.get("year")) is int and ledger["year"] == year
+            and ledger.get("timezone") == "Europe/Istanbul" and ledger.get("target_branch") == "main"
+            and ledger.get("organization") == ORG, "Effort score ledger must match the closed HCC main year.")
+    rows = ledger.get("records")
+    require(isinstance(rows, list), "Effort score records must be a list.")
+    scores = {}
+    for row in rows:
+        require(isinstance(row, dict), "Invalid effort score record.")
+        repo, number = row.get("repository"), row.get("pull_request_number")
+        require(isinstance(repo, str) and REPOSITORY.fullmatch(repo) and type(number) is int and number > 0,
+                "Invalid effort score PR key.")
+        key = f"{repo.casefold()}#{number}"
+        require(key not in scores, "Duplicate or conflicting score for the same PR.")
+        require(key in eligible, "Score record does not match an eligible personal-opener main merge.")
+        expected = eligible[key]
+        require(login(row.get("github_login")) == expected["opener"]
+                and event_time(row.get("merged_at")) == expected["timestamp"],
+                "Score account or merge timestamp does not match the main merge evidence.")
+        merger = expected["merger"]
+        require(merger is not None, "Score cannot be accepted without a GitHub User merger.")
+        require(login(row.get("scored_by")) == merger[0], "Score author does not match the GitHub merger.")
+        scorer_id = row.get("scored_by_github_user_id")
+        if scorer_id is not None:
+            require(type(scorer_id) is int and scorer_id == merger[1],
+                    "Score author stable ID does not match the GitHub merger.")
+        score = row.get("effort_score")
+        require(type(score) is int and 1 <= score <= 100, "Effort score must be an integer from 1 to 100.")
+        scores[key] = score
+    missing = sorted(eligible.keys() - scores.keys())
+    return {"status": "incomplete" if missing else "complete", "scored_pr_count": len(scores),
+            "missing_work_keys": missing, "unresolved_merger_work_keys": unresolved}, scores
+
+
+def weighted_report(manifest, year, repo_totals, org_snapshot, gaps, score_status):
     if manifest is None:
         return {"status": "not_calculated_no_annual_weights", "participants": []}
     total_yes, weights = weights_for(manifest, year, repo_totals)
@@ -123,6 +172,8 @@ def weighted_report(manifest, year, repo_totals, org_snapshot, gaps):
         blockers.append("not_organization_all_openers")
     if gaps:
         blockers.append("reported_repository_coverage_gaps")
+    if score_status != "complete":
+        blockers.append("approved_effort_scores_incomplete")
     if any(weights[repo][0] and not data["counted_personal_github_account_units"]
            for repo, data in repo_totals.items()):
         blockers.append("active_repository_has_no_counted_personal_accounts")
@@ -135,10 +186,10 @@ def weighted_report(manifest, year, repo_totals, org_snapshot, gaps):
     breakdown = defaultdict(list)
     for repo, (yes, _) in sorted(weights.items()):
         data = repo_totals[repo]
-        counted = data["counted_personal_github_account_units"]
+        counted = sum(data["effort_points_by_account"].values())
         if not yes and not counted:
             continue
-        for account, units in sorted(data["units_by_account"].items()):
+        for account, units in sorted(data["effort_points_by_account"].items()):
             share = Fraction(units * yes, counted * total_yes)
             accounts[account] += share
             breakdown[account].append({"repository": repo, "weighted_share": exact(share)})
@@ -149,7 +200,7 @@ def weighted_report(manifest, year, repo_totals, org_snapshot, gaps):
                              for account, share in sorted(accounts.items())]}
 
 
-def summarize(source, as_of=None, repository_weights=None):
+def summarize(source, as_of=None, repository_weights=None, effort_ledger=None):
     now = (as_of or datetime.now(timezone.utc)).astimezone(ZONE)
     require(isinstance(source, dict) and source.get("schema") == CANDIDATE_SCHEMA,
             "Use a GitHub-main effort candidate snapshot.")
@@ -219,7 +270,8 @@ def summarize(source, as_of=None, repository_weights=None):
             actor, status = None, "unresolved_missing_or_unknown_opener"
         if actor_filter is not None:
             require(actor == actor_filter, "Single-login snapshot includes a different or unidentified opener.")
-        rec = {"timestamp": timestamp, "sha": sha, "opener": actor, "status": status}
+        rec = {"timestamp": timestamp, "sha": sha, "opener": actor, "status": status,
+               "merger": merger_identity(row.get("merger"))}
         if key in merges:
             require(merges[key] == rec, "Conflicting copies of the same main merge.")
             continue
@@ -227,6 +279,7 @@ def summarize(source, as_of=None, repository_weights=None):
         require(rev_key not in revisions, "Two PRs reference the same main merge revision; reconcile before reporting.")
         revisions[rev_key] = key
         merges[key] = rec
+    score_status, scores = score_ledger(effort_ledger, year, merges)
     accounts = defaultdict(int)
     unresolved = defaultdict(int)
     repo_totals = {}
@@ -235,7 +288,8 @@ def summarize(source, as_of=None, repository_weights=None):
         r = merges[key]
         repo = key.rsplit("#", 1)[0]
         totals = repo_totals.setdefault(repo, {"main_merged_pr_count": 0,
-            "counted_personal_github_account_units": 0, "units_by_account": {}, "unresolved_openers_by_reason": {}})
+            "counted_personal_github_account_units": 0, "units_by_account": {}, "unresolved_openers_by_reason": {},
+            "effort_points_by_account": {}, "total_recorded_effort_points": 0})
         totals["main_merged_pr_count"] += 1
         line = {"work_key": key, "merged_at": r["timestamp"].isoformat(),
                 "main_merge_commit": r["sha"], "attribution": r["status"]}
@@ -249,6 +303,12 @@ def summarize(source, as_of=None, repository_weights=None):
             units_by_account = totals["units_by_account"]
             units_by_account[r["opener"]] = units_by_account.get(r["opener"], 0) + 1
             line["account"] = r["opener"]
+            if key in scores:
+                score = scores[key]
+                line["recorded_effort_score"] = score
+                points = totals["effort_points_by_account"]
+                points[r["opener"]] = points.get(r["opener"], 0) + score
+                totals["total_recorded_effort_points"] += score
         details.append(line)
     imported, counted = len(merges), sum(accounts.values())
     require(counted + sum(unresolved.values()) == imported, "Imported work units do not reconcile.")
@@ -264,10 +324,11 @@ def summarize(source, as_of=None, repository_weights=None):
                               "share_of_counted_account_units": exact(Fraction(amount, counted)),
                               "percent_of_counted_account_units": exact(Fraction(100 * amount, counted))}
                              for account, amount in sorted(accounts.items())],
-            "active_repository_counts": repo_totals, "repository_weighting": weighted_report(
+            "active_repository_counts": repo_totals, "effort_scoring": score_status,
+            "repository_weighting": weighted_report(
                 repository_weights, year, repo_totals,
                 account_scope == "all_openers" and org == ORG
-                and scope.get("kind") == "organization_visible_to_credentials", gaps),
+                and scope.get("kind") == "organization_visible_to_credentials", gaps, score_status["status"]),
             "work_units": details}
 
 
@@ -275,6 +336,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--candidates", required=True, help="Private scanner output, merged-PR-only mode.")
     p.add_argument("--repository-weights", help="Private approved annual repository weights JSON; omitted for raw counts.")
+    p.add_argument("--effort-ledger", help="Private trusted 1–100 effort scores for qualifying merges.")
     p.add_argument("--output", required=True, help="New private annual summary filename.")
     a = p.parse_args(argv)
     try:
@@ -282,7 +344,9 @@ def main(argv=None):
                 "Public CI accepts only synthetic tests; use an authorized private runner for reports.")
         weights = read(a.repository_weights) if a.repository_weights else None
         require(not a.repository_weights or isinstance(weights, dict), "Invalid repository weight manifest.")
-        report = summarize(read(a.candidates), repository_weights=weights)
+        ledger = read(a.effort_ledger) if a.effort_ledger else None
+        require(not a.effort_ledger or isinstance(ledger, dict), "Invalid effort score ledger.")
+        report = summarize(read(a.candidates), repository_weights=weights, effort_ledger=ledger)
         save(private(a.output), report)
     except (Invalid, OSError, ValueError) as e:
         p.exit(1, (str(e) if isinstance(e, Invalid) else "Invalid input or private output is unavailable.")
