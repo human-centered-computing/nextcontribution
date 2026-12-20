@@ -24,8 +24,18 @@
     "effort_score": "Explicit integer from 1 to 100; omit until assigned",
     "scored_by": "Must match the GitHub account recorded in merged_by",
     "scored_at": "ISO 8601 assessment timestamp when assigned",
-    "merged_by": "Personal GitHub account actually recorded as merging the PR"
+    "merged_by": "Personal GitHub account actually recorded as merging the PR",
+    "score_history": "Append-only event revisions: prior score, authorized GitHub merger, change timestamp and reason; omitted before the first score"
   },
   "storage_note": "This public file is an empty template. Keep real account-level records in approved private storage. Do not finalize the 2026 annual calculation before the year closes.",
-  "records": []
+  "records": [],
+  "update_policy": {
+    "record_key": [
+      "repository",
+      "pull_request_number"
+    ],
+    "on_eligible_merge": "Add a pending record to the same year file when its PR actually merges into main. Replays must not create another record.",
+    "on_score": "Accept 1–100 only from the verified GitHub merger; preserve revocations and corrections as history.",
+    "visibility": "The public repository contains only this empty template; the live per-year ledger is private to authorized readers."
+  }
 }
