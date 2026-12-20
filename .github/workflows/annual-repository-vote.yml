@@ -1,0 +1,21 @@
+name: Annual repository vote tally checks
+'on':
+  pull_request:
+    paths:
+      - tools/annual_repository_vote.py
+      - tools/test_annual_repository_vote.py
+      - docs/ANNUAL-REPOSITORY-VOTE.md
+      - .github/workflows/annual-repository-vote.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check annual vote rules with synthetic fixtures only
+        run: python3 -m unittest discover -s tools -p test_annual_repository_vote.py -v
