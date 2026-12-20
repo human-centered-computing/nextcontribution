@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tally pre-verified HCC annual repository ballots privately, without GitHub access."""
+"""Tally pre-verified HCC annual repository Yes/No ballots privately, without GitHub access."""
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -29,6 +29,9 @@ class NoValidBallots(VoteError):
     def __init__(self, reasons):
         super().__init__("No valid ballots; no repository weight manifest.")
         self.reasons = dict(sorted(reasons.items()))
+
+class NoYesVotes(VoteError):
+    pass
 
 def need(condition, message):
     if not condition:
@@ -138,13 +141,13 @@ def tally(membership, eligibility, ballot_bundle, year, now):
         if not start <= when < end:
             rejected["outside_voting_window"] += 1
             continue
-        points = record.get("points")
-        if not isinstance(points, dict) or not points:
-            rejected["invalid_points"] += 1
+        answers = record.get("answers")
+        if not isinstance(answers, dict):
+            rejected["invalid_answers"] += 1
             continue
         normalized = {}
         reason = None
-        for key, value in points.items():
+        for key, value in answers.items():
             try:
                 repo = slug(key)
             except VoteError:
@@ -153,12 +156,12 @@ def tally(membership, eligibility, ballot_bundle, year, now):
             if repo not in repos:
                 reason = "ineligible_repository"
                 break
-            if repo in normalized or type(value) is not int or not 0 <= value <= 100:
-                reason = "invalid_points"
+            if repo in normalized or type(value) is not bool:
+                reason = "invalid_answers"
                 break
             normalized[repo] = value
-        if reason or sum(normalized.values()) != 100:
-            rejected[reason or "invalid_points"] += 1
+        if reason or set(normalized) != set(repos):
+            rejected[reason or "incomplete_ballot"] += 1
             continue
         valid_by_person[voter].append(normalized)
 
@@ -169,13 +172,15 @@ def tally(membership, eligibility, ballot_bundle, year, now):
             rejected["disputed_duplicate_ballot"] += len(person_ballots)
             continue
         accepted += 1
-        for repo, points in person_ballots[0].items():
-            total[repo] += points
+        for repo, yes in person_ballots[0].items():
+            total[repo] += int(yes)
     if not accepted:
         raise NoValidBallots(rejected)
 
-    denominator = 100 * accepted
-    quota = {repo: divmod(points * 10_000, denominator) for repo, points in total.items()}
+    denominator = sum(total.values())
+    if not denominator:
+        raise NoYesVotes("No Yes responses; no verified repository weights.")
+    quota = {repo: divmod(yes * 10_000, denominator) for repo, yes in total.items()}
     result = {repo: bps for repo, (bps, _) in quota.items()}
     remainder = 10_000 - sum(result.values())
     # Largest remainder, then canonical repository name for exact ties.
@@ -185,7 +190,8 @@ def tally(membership, eligibility, ballot_bundle, year, now):
     return {
         "schema": OUTPUT, "year": year, "timezone": TZ_NAME, "organization": ORG,
         "repositories": [{"repository": repo, "weight_basis_points": result[repo]} for repo in repos],
-        "tally_summary": {"valid_ballots": accepted, "excluded_by_reason": dict(sorted(rejected.items()))},
+        "tally_summary": {"valid_ballots": accepted, "yes_responses": denominator,
+                          "excluded_by_reason": dict(sorted(rejected.items()))},
     }
 
 def duplicate_safe_object(pairs):
@@ -232,7 +238,9 @@ def main(argv=None):
     except NoValidBallots as err:
         p.exit(1, "No valid ballots; no weight manifest written. Exclusions: " +
                json.dumps(err.reasons, sort_keys=True) + "\n")
-    except (VoteError, OSError, ValueError):
+    except NoYesVotes:
+        p.exit(1, "Valid ballots received no Yes responses; no weight manifest written.\n")
+    except (OSError, ValueError):
         p.exit(1, "No weight manifest written. Check authorized snapshots, all ballot rules, "
                   "year-end closure and local output permissions.\n")
     print("Private repository weight manifest written. No participant records were printed.")

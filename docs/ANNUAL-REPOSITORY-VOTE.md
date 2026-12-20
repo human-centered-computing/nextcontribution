@@ -2,7 +2,7 @@
 
 Voting takes place **December 31, Europe/Istanbul**, from local midnight inclusive to January 1 midnight exclusive. Finalization is allowed only after the window closes. For the 2026 vote the UTC interval is December 30 at 21:00 inclusive to December 31 at 21:00 exclusive.
 
-Each independently verified, active human member of the **human-centered-computing** GitHub organization has one equal ballot of exactly **100 whole points** across the eligible active repositories. Omitted repositories receive zero points on that ballot. Nonvoters do not count in the denominator. Repository eligibility and person/account mapping must be established outside this tool by an authorized reviewer and frozen as trusted snapshots. A GitHub account is not itself proof of a human or of voting authority.
+Each independently verified, active human member of the **human-centered-computing** GitHub organization can submit one equal, optional ballot. For **each** eligible active repository it asks: **Was the work produced by this repository this year useful?** Voters answer **Yes** or **No** to every item and can answer Yes to multiple repositories. A missing answer invalidates the ballot rather than being treated as No. Nonvoters and invalid ballots contribute no Yes or No responses. Repository eligibility and person/account mapping must be established outside this tool by an authorized reviewer and frozen as trusted snapshots. A GitHub account is not itself proof of a human or of voting authority.
 
 ## Inputs (local trusted files)
 
@@ -58,12 +58,12 @@ Use the exact final reviewed active-repository set accepted by the annual effort
           "github_user_id": 1001,
           "github_login": "synthetic-member",
           "submitted_at": "2026-12-31T10:15:00+03:00",
-          "points": {"human-centered-computing/example": 100}
+          "answers": {"human-centered-computing/example": true}
         }
       ]
     }
 
-A wrong identity, nonmember, invalid timestamp, late/early vote, inactive repository or invalid point total eliminates that specific ballot. If more than one otherwise-valid submission survives for a member, **all disputed submissions for that member are excluded** rather than choosing which one prevails. A malformed document or mismatched roster/eligible-set snapshot blocks the tally. Output records counts by rejection reason, not individual ballot data. If no valid ballots remain, no weight manifest is emitted.
+In the source format true means Yes and false means No; any other value is invalid. A wrong identity, nonmember, invalid timestamp, late/early vote, inactive repository, omitted repository answer, or non-boolean answer eliminates that specific ballot. If more than one otherwise-valid submission survives for a member, **all disputed submissions for that member are excluded** rather than choosing which one prevails. A malformed document or mismatched roster/eligible-set snapshot blocks the tally. Output records counts by rejection reason, not individual ballot data. If no valid ballots remain, or every valid answer is No, no verified weight manifest is emitted.
 
 ## Finalization
 
@@ -76,4 +76,4 @@ On an authorized computer after closing, with Python 3.10+ and IANA timezone dat
       --ballots "$HOME/.nextcontribution/ballots.json" \
       --output "$HOME/.nextcontribution/repository-weights-2026.json"
 
-Use a private directory outside Git; the tool refuses real execution in CI and creates a new output file with permissions 0600. It never overwrites an earlier result. The manifest `nextcontribution.annual-repository-weights.v1` has one row for each approved repository. Unrounded shares are total points for a repository divided by total valid ballot points. Integer basis points use largest-remainder rounding with canonical repository name as the tie-breaker and sum to **10,000**. A repository that received no points remains zero. The calculator can consume the output, but this tool does not measure effort, evaluate benefit, issue coins, open a poll, fetch members or ask anyone to vote. Votes, memberships, small-cohort counts and final weights remain private unless separately authorized. Public test jobs use synthetic data only.
+Use a private directory outside Git; the tool refuses real execution in CI and creates a new output file with permissions 0600. It never overwrites an earlier result. The manifest `nextcontribution.annual-repository-weights.v1` has one row for each approved repository. A repository’s unrounded share is its **Yes count divided by the total Yes count across all eligible repositories**. A repository with no Yes responses stays at zero. The same Yes count produces the same unrounded weight. Integer basis points use largest-remainder rounding with canonical repository name as the tie-breaker and sum to **10,000**. Equal unrounded weights can differ by one basis point when an exact split is not representable. The calculator can consume the output, but this tool does not measure effort, evaluate benefit, issue coins, open a poll, fetch members or ask anyone to vote. Votes, memberships, small-cohort counts and final weights remain private unless separately authorized. Public test jobs use synthetic data only.
