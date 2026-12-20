@@ -1,0 +1,42 @@
+{
+  "schema": "nextcontribution.effort-ledger.v1",
+  "year": 2026,
+  "timezone": "Europe/Istanbul",
+  "organization": "human-centered-computing",
+  "target_branch": "main",
+  "status": "empty_template",
+  "score_policy": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 100,
+    "assignment": "The personal GitHub account recorded by GitHub as having actually merged the PR into main assigns the explicit effort score. Credit is recorded for the account that opened the PR. There is no default; if the merger or score is missing, or the merger is a bot, keep the record pending.",
+    "interpretation": "An estimate of effort, not measured human benefit."
+  },
+  "record_key": [
+    "repository",
+    "pull_request_number"
+  ],
+  "record_fields": {
+    "github_login": "Personal GitHub account that opened the PR",
+    "repository": "human-centered-computing/repository-name",
+    "pull_request_number": "Positive integer GitHub PR number",
+    "merged_at": "ISO 8601 timestamp of actual merge into main",
+    "effort_score": "Explicit integer from 1 to 100; omit until assigned",
+    "scored_by": "Must match the GitHub account recorded in merged_by",
+    "scored_at": "ISO 8601 assessment timestamp when assigned",
+    "merged_by": "Personal GitHub account actually recorded as merging the PR",
+    "score_history": "Append-only event revisions: prior score, authorized GitHub merger, change timestamp and reason; omitted before the first score"
+  },
+  "storage_note": "This public file is an empty template. Keep real account-level records in approved private storage. Do not finalize the 2026 annual calculation before the year closes.",
+  "records": [],
+  "update_policy": {
+    "record_key": [
+      "repository",
+      "pull_request_number"
+    ],
+    "on_eligible_merge": "Add a pending record to the same year file when its PR actually merges into main. Replays must not create another record.",
+    "on_score": "Accept 1–100 only from the verified GitHub merger; preserve revocations and corrections as history.",
+    "visibility": "Live records and their history are visible only to authenticated, verified active Human Centered Computing GitHub organization members. Keep the storage private; do not substitute repository visibility for application authorization. The public repository contains only this empty template.",
+    "public_output": "Only privacy-reviewed anonymized aggregates may be published. Suppress aggregates from which an individual's score or activity could be inferred. Do not publish usernames, PR links, scorer identities, or row history."
+  }
+}
