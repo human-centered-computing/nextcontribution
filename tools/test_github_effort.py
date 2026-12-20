@@ -186,9 +186,17 @@ class GitHubEffortTest(unittest.TestCase):
                  merged_at=in_year, merge_commit_sha="5"*40),
             item(6, 1006, in_year, OTHER, base=main, state="closed", merged_at=None),
         ]
+        actors = [{"id": 9001, "login": "other-merger", "type": "User"},
+                  {"id": 9002, "login": "app[bot]", "type": "Bot"}, None]
+        details = {
+            root + f"/pulls/{n}": {**rows[n-1], "base": {**main, "repo": {"full_name": REPO}},
+                                   "merged": True, "merge_commit_sha": str(n)*40, "merged_by": actors[n-1]}
+            for n in (1, 2, 3)
+        }
         fixture = {root: {}, root + "/branches": [{"name": "main", "commit": {"sha": "9"*40}}],
-                   root + "/pulls": rows, root + "/pulls/1": {"base": main, "merged_at": in_year,
-                                                             "merge_commit_sha": "1"*40}}
+                   root + "/pulls": rows, **details}
+        # Even if the listing supplies an actor, only the detail is authoritative.
+        rows[0]["merged_by"] = {"id": 9003, "login": "listing-actor", "type": "User"}
         def get(path, params):
             return fixture[path]
         report = scan(get, [REPO], None, 2026, NEXT_YEAR, merged_prs_only=True)
@@ -199,6 +207,21 @@ class GitHubEffortTest(unittest.TestCase):
         human, bot, unknown = report["candidates"]
         self.assertEqual(human["main_merge_commit"], "1"*40)
         self.assertEqual(human["github_opener_login"], "Candidate")
+        self.assertEqual(human["merger"], {"status": "github_user_candidate", "github_user_id": 9001,
+                                         "login": "other-merger", "account_type": "User"})
+        self.assertEqual(bot["merger"]["status"], "non_user_account")
+        self.assertEqual(unknown["merger"], {"status": "unresolved", "github_user_id": None,
+                                           "login": None, "account_type": None})
+        for bad in ({"id": 9999}, {"number": 99}, {"base": {"ref": "develop", "repo": {"full_name": REPO}}},
+                    {"base": {"ref": "main", "repo": {"full_name": "example/other"}}},
+                    {"merged_at": next_year}, {"merge_commit_sha": "8"*40}, {"merged": False}):
+            with self.subTest(bad=bad):
+                path = root + "/pulls/2"
+                saved = fixture[path]
+                fixture[path] = {**saved, **bad}
+                with self.assertRaisesRegex(ScanError, "Merge evidence changed"):
+                    scan(get, [REPO], None, 2026, NEXT_YEAR, merged_prs_only=True)
+                fixture[path] = saved
         self.assertEqual(bot["opener_attribution_status"], "bot_or_nonhuman_or_unknown_account")
         self.assertEqual(unknown["opener_attribution_status"], "missing_opener")
         self.assertTrue(all(row["requires_human_verification"] for row in report["candidates"]))
