@@ -1,0 +1,19 @@
+name: Private effort recorder checks
+'on':
+  pull_request:
+    paths:
+      - tools/record_effort.py
+      - tools/test_record_effort.py
+      - docs/PRIVATE-EFFORT-RECORDER.md
+      - .github/workflows/private-effort-recorder.yml
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools -p test_record_effort.py -v
