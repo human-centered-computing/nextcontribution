@@ -89,8 +89,11 @@ def weights_for(manifest, year, active_repos):
     require(isinstance(manifest, dict)
             and manifest.get("schema") == "nextcontribution.annual-repository-weights.v1"
             and type(manifest.get("year")) is int and manifest["year"] == year
-            and manifest.get("timezone") == "Europe/Istanbul",
+            and manifest.get("timezone") == "Europe/Istanbul"
+            and manifest.get("weight_basis_points_display_only") is True,
             "Repository weight manifest must match the completed Istanbul year.")
+    total_yes = manifest.get("total_yes")
+    require(type(total_yes) is int and total_yes > 0, "A positive exact total Yes count is required.")
     rows = manifest.get("repositories")
     require(isinstance(rows, list) and rows, "A nonempty repository weight list is required.")
     weights = {}
@@ -101,41 +104,46 @@ def weights_for(manifest, year, active_repos):
         name = name.casefold()
         require(name not in weights, "Duplicate repository weight.")
         require(type(bps) is int and 0 <= bps <= 10000, "Repository weights must be nonnegative whole basis points.")
-        weights[name] = bps
+        yes = row.get("yes_votes")
+        require(type(yes) is int and 0 <= yes <= total_yes, "Repository Yes count must be a nonnegative integer.")
+        weights[name] = (yes, bps)
     require(set(weights) == set(active_repos),
             "Weights must cover exactly the active repositories; missing or inactive entries found.")
-    require(sum(weights.values()) == 10000, "Repository weights must total 10000 basis points.")
-    return weights
+    require(sum(yes for yes, _ in weights.values()) == total_yes, "Repository Yes counts do not match total Yes.")
+    require(sum(bps for _, bps in weights.values()) == 10000, "Display basis points must total 10000.")
+    return total_yes, weights
 
 
 def weighted_report(manifest, year, repo_totals, org_snapshot, gaps):
     if manifest is None:
         return {"status": "not_calculated_no_annual_weights", "participants": []}
-    weights = weights_for(manifest, year, repo_totals)
+    total_yes, weights = weights_for(manifest, year, repo_totals)
     blockers = []
     if not org_snapshot:
         blockers.append("not_organization_all_openers")
     if gaps:
         blockers.append("reported_repository_coverage_gaps")
-    if any(weights[repo] and not data["counted_personal_github_account_units"]
+    if any(weights[repo][0] and not data["counted_personal_github_account_units"]
            for repo, data in repo_totals.items()):
         blockers.append("active_repository_has_no_counted_personal_accounts")
-    rows = [{"repository": repo, "weight_basis_points": bps} for repo, bps in sorted(weights.items())]
+    rows = [{"repository": repo, "yes_votes": yes, "weight_basis_points": bps,
+             "exact_repository_weight": exact(Fraction(yes, total_yes))}
+            for repo, (yes, bps) in sorted(weights.items())]
     if blockers:
-        return {"status": "blocked", "reasons": blockers, "repositories": rows, "participants": []}
+        return {"status": "blocked", "reasons": blockers, "total_yes": total_yes, "weight_basis_points_display_only": True, "repositories": rows, "participants": []}
     accounts = defaultdict(Fraction)
     breakdown = defaultdict(list)
-    for repo, bps in sorted(weights.items()):
+    for repo, (yes, _) in sorted(weights.items()):
         data = repo_totals[repo]
         counted = data["counted_personal_github_account_units"]
-        if not bps and not counted:
+        if not yes and not counted:
             continue
         for account, units in sorted(data["units_by_account"].items()):
-            share = Fraction(units * bps, counted * 10000)
+            share = Fraction(units * yes, counted * total_yes)
             accounts[account] += share
             breakdown[account].append({"repository": repo, "weighted_share": exact(share)})
     require(sum(accounts.values(), Fraction()) == 1, "Weighted shares do not reconcile.")
-    return {"status": "calculated_visible_scope_only", "repositories": rows,
+    return {"status": "calculated_visible_scope_only", "total_yes": total_yes, "repositories": rows,
             "participants": [{"account": account, "weighted_share": exact(share),
                               "weighted_percent": exact(100 * share), "components": breakdown[account]}
                              for account, share in sorted(accounts.items())]}
