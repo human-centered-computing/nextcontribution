@@ -1,11 +1,14 @@
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from subprocess import CompletedProcess
+from unittest.mock import patch
 import stat
 import tempfile
 import unittest
 
-from github_effort import ScanError, main, pages, safe_write, scan, window, iso
+from github_effort import (EmptyRepository, ScanError, discover_org, gh_get, main,
+                           pages, safe_write, scan, window, iso)
 
 REPO = "example/module"
 USER = {"type": "User", "login": "Candidate"}
@@ -118,6 +121,59 @@ class GitHubEffortTest(unittest.TestCase):
         self.assertEqual(ambiguous["related_same_repository_pr_numbers"], [1, 4])
         self.assertEqual(sum(path.endswith(sha("b") + "/pulls") for path, _ in calls), 1)
         self.assertEqual(next(params["sha"] for path, params in calls if path.endswith("/commits")), "trunk")
+
+    def test_org_discovery_paginates_and_rejects_foreign_repositories(self):
+        def repo(i, owner="Example"):
+            return {"id": i, "full_name": f"{owner}/r{i:03d}", "owner": {"login": owner},
+                    "archived": i == 101}
+        def get(path, params):
+            self.assertEqual(path, "orgs/example/repos")
+            self.assertEqual(params["type"], "all")
+            return [repo(i) for i in range(1, 101)] if params["page"] == 1 else [repo(101)]
+        result = discover_org(get, "example")
+        self.assertEqual(len(result), 101)
+        self.assertEqual(result[-1], "example/r101")
+        with self.assertRaises(ScanError):
+            discover_org(lambda *_: [repo(1, "Foreign")], "example")
+
+    def test_org_coverage_empty_disabled_and_new_repo(self):
+        def get(path, _):
+            fixture = {
+                "repos/example/archived": {"default_branch": "main", "archived": True, "has_issues": False},
+                "repos/example/archived/pulls": [],
+                "repos/example/new": {"created_at": "2026-12-31T21:00:00Z"},
+            }
+            if path == "repos/example/archived/commits":
+                raise EmptyRepository("fixture")
+            return fixture[path]
+        report = scan(get, ["example/archived", "example/new"], "candidate", 2026, NEXT_YEAR, org="example")
+        self.assertEqual(report["scope"], {
+            "kind": "organization_visible_to_credentials", "organization": "example",
+            "repositories_in_scope": 2, "repositories_scanned": 1, "repositories_created_after_window": 1,
+        })
+        archived, new = report["repositories"]
+        self.assertTrue(archived["archived"])
+        self.assertEqual(archived["commit_history"], "confirmed_empty")
+        self.assertEqual(archived["issues"], "disabled_by_repository")
+        self.assertEqual(new["status"], "created_after_window")
+
+    def test_empty_repository_requires_provider_status_and_message(self):
+        endpoint = "repos/example/empty/commits"
+        response = 'HTTP/2.0 409 Conflict\nContent-Type: application/json\n\n{"message":"Git Repository is empty."}'
+        with patch("github_effort.subprocess.run", return_value=CompletedProcess([], 1, response)):
+            with self.assertRaises(EmptyRepository):
+                gh_get(endpoint, {})
+        wrong = response.replace("Git Repository is empty.", "Another conflict.")
+        with patch("github_effort.subprocess.run", return_value=CompletedProcess([], 1, wrong)):
+            with self.assertRaises(ScanError) as error:
+                gh_get(endpoint, {})
+            self.assertNotIsInstance(error.exception, EmptyRepository)
+
+    def test_org_and_repo_are_mutually_exclusive(self):
+        with self.assertRaises(SystemExit) as error:
+            main(["--org", "example", "--repo", REPO, "--login", "candidate",
+                  "--year", "2026", "--output", "/not-used"], now=NEXT_YEAR)
+        self.assertEqual(error.exception.code, 2)
 
     def test_partial_repository_scope_does_not_return_report(self):
         present_root = "repos/example/available"

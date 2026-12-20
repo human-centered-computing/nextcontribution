@@ -21,6 +21,9 @@ LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", re.ASCII)
 class ScanError(Exception):
     pass
 
+class EmptyRepository(ScanError):
+    pass
+
 def iso(value):
     return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -46,13 +49,26 @@ def gh_get(endpoint, parameters):
     query = urlencode(parameters)
     proc = subprocess.run(
         ["gh", "api", "--hostname", "github.com", "--method", "GET",
-         "-H", "Accept: application/vnd.github+json", endpoint + ("?" + query if query else "")],
+         "--include", "-H", "Accept: application/vnd.github+json",
+         endpoint + ("?" + query if query else "")],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=60,
         check=False,
     )
-    if proc.returncode:
+    # GitHub CLI includes the HTTP status line and headers with --include.
+    # Do not print provider metadata, error response bodies or endpoint paths.
+    headers, separator, payload = proc.stdout.partition("\n\n")
+    status = re.match(r"HTTP/\S+\s+(\d{3})\b", headers)
+    if not separator or not status:
+        raise ScanError("Missing GitHub response status.")
+    state = int(status[1])
+    if state == 409 and re.fullmatch(r"repos/[^/]+/[^/]+/commits", endpoint):
+        body = json.loads(payload)
+        message = body.get("message") if isinstance(body, dict) else None
+        if isinstance(message, str) and message.strip().casefold() == "git repository is empty.":
+            raise EmptyRepository("GitHub confirmed empty commit history.")
+    if proc.returncode or not 200 <= state < 300:
         raise ScanError("GitHub request failed. Check read access, existing authentication and rate limits.")
-    return json.loads(proc.stdout)
+    return json.loads(payload)
 
 def pages(get, endpoint, **params):
     # REST list limits are endpoint-specific. Use explicit pages; detect a repeated
@@ -73,7 +89,31 @@ def pages(get, endpoint, **params):
         previous = ids
     raise ScanError("Page safety limit reached; no complete report was written.")
 
-def scan(get, repos, login, year, generated_at):
+def discover_org(get, org):
+    found = set()
+    for record in pages(get, f"orgs/{org}/repos", type="all", sort="full_name", direction="asc"):
+        owner = (record.get("owner") or {}).get("login") or ""
+        if owner.casefold() != org:
+            raise ScanError("GitHub returned a repository outside the selected organization.")
+        slug = repo_name(record["full_name"])
+        if not slug.startswith(f"{org}/"):
+            raise ScanError("GitHub returned a repository outside the selected organization.")
+        found.add(slug)
+    if not found:
+        raise ScanError("No organization-owned repositories visible to the current credentials.")
+    return sorted(found)
+
+def commits_with_coverage(get, endpoint, coverage, **params):
+    try:
+        yield from pages(get, endpoint, **params)
+    except EmptyRepository:
+        # Genuine emptiness is accepted only on the first request; a later 409
+        # would make the history observably inconsistent during the scan.
+        if coverage["commit_history_started"]:
+            raise ScanError("Commit history changed while scanning.")
+        coverage["commits"] = "confirmed_empty"
+
+def scan(get, repos, login, year, generated_at, org=None):
     start, end = window(year)
     rows = {}
     report_repos = []
@@ -100,7 +140,13 @@ def scan(get, repos, login, year, generated_at):
     for repo in sorted(set(repos)):
         prefix = f"repos/{repo}"
         before = len(rows)
-        default = get(prefix, {})["default_branch"]
+        metadata = get(prefix, {})
+        created = metadata.get("created_at")
+        if created and timestamp(created) >= end:
+            report_repos.append({"repository": repo, "status": "created_after_window",
+                                 "archived": bool(metadata.get("archived")), "candidates": 0})
+            continue
+        default = metadata["default_branch"]
         if not isinstance(default, str) or not default:
             raise ScanError("Missing repository default branch.")
         # Never restrict pull requests by creation year: an old PR can have a new
@@ -125,14 +171,18 @@ def scan(get, repos, login, year, generated_at):
         # GitHub's issues list includes PRs. The updated-since filter must not
         # constrain the end of the year; creation dates are filtered locally.
         since = iso(start - timedelta(seconds=1))
-        for issue in pages(get, prefix + "/issues", state="all", since=since, sort="created", direction="asc"):
-            if "pull_request" not in issue and matches(issue):
-                add(repo, "issue", int(issue["number"]), "opened_issue", issue["created_at"], issue["id"])
+        issues_enabled = metadata.get("has_issues") is not False
+        if issues_enabled:
+            for issue in pages(get, prefix + "/issues", state="all", since=since, sort="created", direction="asc"):
+                if "pull_request" not in issue and matches(issue):
+                    add(repo, "issue", int(issue["number"]), "opened_issue", issue["created_at"], issue["id"])
         # The author date is local Git metadata, not verified publication time.
         # Filter locally so the API's time-filter semantics cannot omit records.
         # The author filter scopes the scan; the linked author is checked again.
         seen_commits = set()
-        for commit in pages(get, prefix + "/commits", sha=default, author=login):
+        coverage = {"commit_history_started": False, "commits": "scanned"}
+        for commit in commits_with_coverage(get, prefix + "/commits", coverage, sha=default, author=login):
+            coverage["commit_history_started"] = True
             if not matches(commit, "author"):
                 continue
             when = commit["commit"]["author"]["date"]
@@ -165,7 +215,9 @@ def scan(get, repos, login, year, generated_at):
                         "github_id": commit_id, "occurred_at": iso(timestamp(when)),
                     }},
                 }
-        report_repos.append({"repository": repo, "default_branch": default, "candidates": len(rows) - before})
+        report_repos.append({"repository": repo, "default_branch": default, "archived": bool(metadata.get("archived")),
+                             "status": "scanned", "issues": "scanned" if issues_enabled else "disabled_by_repository",
+                             "commit_history": coverage["commits"], "candidates": len(rows) - before})
     candidates = sorted(rows.values(), key=lambda r: r["candidate_id"])
     for row in candidates:
         row["evidence"] = sorted(row["evidence"].values(), key=lambda e: (
@@ -175,6 +227,12 @@ def scan(get, repos, login, year, generated_at):
         "year": year, "timezone": "Europe/Istanbul", "start_inclusive_utc": iso(start),
         "end_exclusive_utc": iso(end), "collected_at_utc": iso(generated_at),
         "report_status": "candidate_evidence_only", "account": login,
+        "scope": {
+            "kind": "organization_visible_to_credentials" if org else "explicit_repository_allowlist",
+            "organization": org, "repositories_in_scope": len(report_repos),
+            "repositories_scanned": sum(repo["status"] == "scanned" for repo in report_repos),
+            "repositories_created_after_window": sum(repo["status"] == "created_after_window" for repo in report_repos),
+        },
         "repositories": report_repos,
         "candidate_count": len(candidates),
         "candidates_by_kind": dict(Counter(row["kind"] for row in candidates)),
@@ -196,8 +254,10 @@ def safe_write(destination, report):
 
 def main(argv=None, now=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--repo", type=repo_name, required=True, action="append",
-                   help="Explicit authorized owner/repository; repeat for each repository.")
+    scope = p.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--repo", type=repo_name, action="append",
+                       help="Explicit authorized owner/repository; repeat for each repository.")
+    scope.add_argument("--org", help="Organization slug; scans only its repos visible to this credential.")
     p.add_argument("--login", required=True, help="GitHub username whose evidence should be collected.")
     p.add_argument("--year", type=int, help="Closed Istanbul calendar year; defaults to last year.")
     p.add_argument("--output", required=True, type=Path, help="New private JSON file outside the repository.")
@@ -205,6 +265,8 @@ def main(argv=None, now=None):
     now = now or datetime.now(tz=UTC)
     local_year = now.astimezone(ISTANBUL).year
     year = a.year if a.year is not None else local_year - 1
+    if a.org and not LOGIN.fullmatch(a.org):
+        p.error("Invalid GitHub organization slug.")
     if not LOGIN.fullmatch(a.login):
         p.error("Invalid GitHub username.")
     if not 2008 <= year < local_year:
@@ -217,9 +279,11 @@ def main(argv=None, now=None):
     if any((folder / ".git").exists() for folder in [output.parent, *output.parent.parents]):
         p.error("Write the report outside a Git checkout.")
     try:
-        report = scan(gh_get, a.repo, a.login, year, now)
+        org = a.org.casefold() if a.org else None
+        repos = discover_org(gh_get, org) if org else a.repo
+        report = scan(gh_get, repos, a.login, year, now, org=org)
         safe_write(output, report)
-    except (ScanError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+    except (ScanError, argparse.ArgumentTypeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         p.exit(1, "Collection incomplete or output unavailable. No new report was written. "
                   "Check GitHub authentication, repository access, rate limits and local output permissions.\n")
     print("Candidate-only report saved locally. No scores or allocations were calculated.")
