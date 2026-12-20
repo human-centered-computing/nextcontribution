@@ -36,6 +36,6 @@
     ],
     "on_eligible_merge": "Add a pending record to the same year file when its PR actually merges into main. Replays must not create another record.",
     "on_score": "Accept 1–100 only from the verified GitHub merger; preserve revocations and corrections as history.",
-    "visibility": "The public repository contains only this empty template; the live per-year ledger is private to authorized readers."
+    "visibility": "Live records and their history are visible only to authenticated, verified active Human Centered Computing GitHub organization members. Keep the storage private; do not substitute repository visibility for application authorization. The public repository contains only this empty template."
   }
 }
