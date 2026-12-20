@@ -15,6 +15,7 @@ def item(number, name, kind="User", date="2026-02-15T12:00:00Z", digit="1"):
     return {"candidate_id": f"{REPO}#{number}", "kind": "pull_request", "requires_human_verification": True,
             "main_merged_at": date, "main_merge_commit": digit * 40,
             "github_opener_login": name, "github_opener_type": kind,
+            "github_opener_id": {"synthetic-alice": 11, "synthetic-bob": 12, "synthetic-charlie": 13}.get((name or "").lower()),
             "merger": {"status": "github_user_candidate", "account_type": "User",
                        "github_user_id": 101, "login": "synthetic-maintainer"}}
 
@@ -42,7 +43,8 @@ def make_ledger(src, changes=None):
         key = r["candidate_id"]
         repo, number = key.rsplit("#", 1)
         records.append({"repository": repo, "pull_request_number": int(number),
-                        "github_login": r["github_opener_login"], "merged_at": r["main_merged_at"],
+                        "github_login": r["github_opener_login"], "github_opener_id": r["github_opener_id"],
+                        "merged_at": r["main_merged_at"],
                         "effort_score": changes.get(key, 42), "scored_by": "Synthetic-Maintainer",
                         "scored_by_github_user_id": 101})
     return {"schema": "nextcontribution.effort-ledger.v1", "year": src["year"],
@@ -65,7 +67,7 @@ class TestAnnualMainEffort(unittest.TestCase):
 
     def test_each_personal_opener_gets_one_unit_for_own_pr(self):
         src = source()
-        src["candidates"][1]["github_opener_login"] = "synthetic-bob"
+        src["candidates"][1].update(github_opener_login="synthetic-bob", github_opener_id=12)
         r = summarize(src, as_of=NOW)
         self.assertEqual(r["counted_personal_github_account_units"], 2)
         self.assertEqual({p["account"]: (p["main_merged_pr_units"], exact(p["percent_of_counted_account_units"]))
@@ -118,7 +120,7 @@ class TestAnnualMainEffort(unittest.TestCase):
         src["scope"]["kind"] = "organization_visible_to_credentials"
         two = "human-centered-computing/second-synthetic"
         src["repositories"][1] = {"repository": two, "branch": "main", "status": "scanned", "main_tip": "b"*40}
-        src["candidates"][1]["github_opener_login"] = "synthetic-bob"
+        src["candidates"][1].update(github_opener_login="synthetic-bob", github_opener_id=12)
         src["candidates"].append({**item(1, "synthetic-alice"), "candidate_id": f"{two}#1"})
         src["candidate_count"] = len(src["candidates"])
         weights = {"schema": "nextcontribution.annual-repository-weights.v1", "year": 2026,
@@ -189,8 +191,8 @@ class TestAnnualMainEffort(unittest.TestCase):
         src, weights = self.two_repos()
         third = "human-centered-computing/third-synthetic"
         src["repositories"].append({"repository": third, "branch": "main", "status": "scanned", "main_tip": "c"*40})
-        src["candidates"][1]["github_opener_login"] = "synthetic-alice"
-        src["candidates"][-1]["github_opener_login"] = "synthetic-bob"
+        src["candidates"][1].update(github_opener_login="synthetic-alice", github_opener_id=11)
+        src["candidates"][-1].update(github_opener_login="synthetic-bob", github_opener_id=12)
         src["candidates"].append({**item(1, "synthetic-charlie"), "candidate_id": f"{third}#1"})
         src["candidate_count"] += 1
         weights["total_yes"] = 3
@@ -231,7 +233,8 @@ class TestAnnualMainEffort(unittest.TestCase):
             ("closed HCC main year", lambda l: l.update(year=2025)),
             ("Duplicate", lambda l: l["records"].append({**l["records"][0], "effort_score": 99})),
             ("does not match", lambda l: l["records"][0].update(pull_request_number=3)),
-            ("does not match", lambda l: l["records"][0].update(github_login="someone-else")),
+            ("does not match", lambda l: l["records"][0].update(github_opener_id=1234)),
+            ("does not match", lambda l: l["records"][0].pop("github_opener_id")),
             ("does not match", lambda l: l["records"][0].update(merged_at="2026-02-15T12:30:00Z")),
             ("does not match the GitHub merger", lambda l: l["records"][0].update(scored_by="other-person")),
             ("stable ID", lambda l: l["records"][0].update(scored_by_github_user_id=102)),
@@ -265,6 +268,34 @@ class TestAnnualMainEffort(unittest.TestCase):
         baseline = summarize(src, as_of=NOW, repository_weights=weights, effort_ledger=ledger)
         ledger["records"][0].update(score_history=[{"effort_score": 1}, {"effort_score": 100}])
         self.assertEqual(summarize(src, as_of=NOW, repository_weights=weights, effort_ledger=ledger), baseline)
+
+    def test_same_id_across_rename_and_reused_login_are_separate(self):
+        src, weights = self.two_repos()
+        ledger = make_ledger(src)
+        # Alice is renamed after the trusted ledger was written; Bob may now use her old login.
+        src["candidates"][1].update(github_opener_login="synthetic-alice")
+        src["candidates"][-1].update(github_opener_login="synthetic-renamed",
+                                       main_merged_at="2026-03-01T12:00:00Z")
+        ledger["records"][-1]["merged_at"] = src["candidates"][-1]["main_merged_at"]
+        r = summarize(src, as_of=NOW, repository_weights=weights, effort_ledger=ledger)
+        self.assertEqual({row["github_opener_id"]: (row["account"], row["main_merged_pr_units"])
+                          for row in r["participants"]},
+                         {11: ("synthetic-renamed", 2), 12: ("synthetic-alice", 1)})
+        self.assertEqual({row["github_opener_id"]: exact(row["weighted_percent"])
+                          for row in r["repository_weighting"]["participants"]}, {11: 85, 12: 15})
+
+    def test_missing_and_corrupt_personal_id_block_weighting(self):
+        for invalid in (None, 0, -1, True, "11", 11.0):
+            with self.subTest(invalid=invalid):
+                src, weights = self.two_repos()
+                ledger = make_ledger(src)
+                del ledger["records"][0]
+                src["candidates"][0]["github_opener_id"] = invalid
+                r = summarize(src, as_of=NOW, repository_weights=weights, effort_ledger=ledger)
+                self.assertEqual(r["main_merged_pr_count"], 5)
+                self.assertEqual(r["unresolved_personal_opener_id_work_keys"], [f"{REPO}#1"])
+                self.assertIn("unresolved_personal_opener_ids", r["repository_weighting"]["reasons"])
+                self.assertEqual(r["repository_weighting"]["participants"], [])
 
     def test_private_output_does_not_overwrite(self):
         try:

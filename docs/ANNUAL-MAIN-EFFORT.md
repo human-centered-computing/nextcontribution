@@ -21,7 +21,7 @@ The annual candidate run belongs on 1 January (Istanbul) after the prior year cl
 ## How to read the private account count
 
 - **One accepted task proxy:** One distinct observed HCC repository/PR key on `main` is one provisional unit. Repeated records do not count again. Conflicting records or two PRs with the same merge revision in one repository block the report until reconciled.
-- **Account credit:** Everyone opens their own PR under their personal GitHub account. An accepted merge is assigned entirely to that PR opener's account, with no manual split or approval required for this count. The merge operator is never credited just for merging. Account-level evidence does not independently prove who performed the work. Bot or unknown openers stay visibly unresolved and are not assigned to an account.
+- **Account credit:** Everyone opens their own PR under their personal GitHub account. An accepted merge is assigned entirely to that PR opener's stable numeric GitHub account ID, with no manual split or approval required for this count. The merge operator is never credited just for merging. Account-level evidence does not independently prove who performed the work. Bot or unknown openers stay visibly unresolved and are not assigned to an account.
 - **Denominator:** Divide each account's units by the total units credited to known personal GitHub accounts, not by the overall number of imported merges. Show unresolved units and repository gaps separately. An all-openers report describes only scanned repositories visible to current authentication; a single-login snapshot is explicitly marked **not** an organization denominator. No claim is made that deleted or inaccessible repositories were included.
 
 The formula and file formats are exercised by [synthetic examples](../tools/test_annual_main_effort.py). No benefit weights, financial calculation, or allocation state is involved.
@@ -64,6 +64,7 @@ Record the actual GitHub `User` account merger's explicit 1–100 integer effort
   "records": [
     {
       "github_login": "synthetic-alice",
+      "github_opener_id": 202,
       "repository": "human-centered-computing/example-a",
       "pull_request_number": 12,
       "merged_at": "2026-05-01T11:00:00Z",
@@ -74,6 +75,8 @@ Record the actual GitHub `User` account merger's explicit 1–100 integer effort
 }
 ```
 
-Pass `--effort-ledger "$HOME/.nextcontribution/2026-effort-ledger.json"` alongside the repository weights. The normalizer compares the repository, PR number, personal opener and exact merge instant to the collector; duplicate, conflicting, mismatched and out-of-scope scores are rejected. `scored_by` must match the merge actor case-insensitively; if optional `scored_by_github_user_id` is present, it must also match. Scorer metadata remains in the ledger, not the output. Bot, missing or historic unverified merger fields cannot authorize scores; those PRs stay pending. Missing records remain missing, including in zero-weight repositories. While any eligible scores are missing, the report exposes raw counts and missing PR keys but cannot produce official weighted participant shares. Collect and record during 2026; calculate the closed-year report in 2027, starting January 1 (Istanbul).
+Pass `--effort-ledger "$HOME/.nextcontribution/2026-effort-ledger.json"` alongside the repository weights. The normalizer compares the repository, PR number, personal opener’s numeric GitHub account ID and exact merge instant to the collector; duplicate, conflicting, mismatched and out-of-scope scores are rejected. `scored_by` must match the merge actor case-insensitively; if optional `scored_by_github_user_id` is present, it must also match. Scorer metadata remains in the ledger, not the output. Bot, missing or historic unverified merger fields cannot authorize scores; those PRs stay pending. Missing records remain missing, including in zero-weight repositories. While any eligible scores are missing, the report exposes raw counts and missing PR keys but cannot produce official weighted participant shares. Collect and record during 2026; calculate the closed-year report in 2027, starting January 1 (Istanbul).
 
 Keep one continuous private annual JSON ledger (one current completed record per PR). A trusted recorder may append revisions to per-record `score_history` for audit. This calculator is read-only: it uses only the current validated `effort_score`, never sums or selects historical revisions, and doesn't rewrite the ledger. History is not included in the report.
+
+The totals use `github_opener_id`, a positive GitHub number, as the identity key; each displayed login is the one associated with that ID on the most recent included merge in the snapshot. Login-only legacy data cannot support weighted results. A known personal-opener merge with a missing or corrupt identity remains unresolved, retaining the raw merge count and blocking weighted shares until re-collected. A renamed account keeps its score and a reused login cannot transfer points between accounts. Private per-repository account maps use the decimal string of the numeric ID as the JSON key.

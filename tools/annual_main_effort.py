@@ -123,8 +123,12 @@ def merger_identity(body):
     return (login(user), numeric_id)
 
 
+def valid_id(value):
+    return type(value) is int and value > 0
+
+
 def score_ledger(ledger, year, merges):
-    eligible = {key: row for key, row in merges.items() if row["opener"] is not None}
+    eligible = {key: row for key, row in merges.items() if row["opener_id"] is not None}
     unresolved = sorted(key for key, row in eligible.items() if row["merger"] is None)
     if ledger is None:
         return {"status": "not_supplied", "scored_pr_count": 0, "missing_work_keys": sorted(eligible),
@@ -145,9 +149,11 @@ def score_ledger(ledger, year, merges):
         require(key not in scores, "Duplicate or conflicting score for the same PR.")
         require(key in eligible, "Score record does not match an eligible personal-opener main merge.")
         expected = eligible[key]
-        require(login(row.get("github_login")) == expected["opener"]
+        login(row.get("github_login"))  # display label, not identity; GitHub logins can change
+        opener_id = row.get("github_opener_id")
+        require(valid_id(opener_id) and opener_id == expected["opener_id"]
                 and event_time(row.get("merged_at")) == expected["timestamp"],
-                "Score account or merge timestamp does not match the main merge evidence.")
+                "Score account ID or merge timestamp does not match the main merge evidence.")
         merger = expected["merger"]
         require(merger is not None, "Score cannot be accepted without a GitHub User merger.")
         require(login(row.get("scored_by")) == merger[0], "Score author does not match the GitHub merger.")
@@ -163,7 +169,7 @@ def score_ledger(ledger, year, merges):
             "missing_work_keys": missing, "unresolved_merger_work_keys": unresolved}, scores
 
 
-def weighted_report(manifest, year, repo_totals, org_snapshot, gaps, score_status):
+def weighted_report(manifest, year, repo_totals, org_snapshot, gaps, score_status, labels, unresolved_ids):
     if manifest is None:
         return {"status": "not_calculated_no_annual_weights", "participants": []}
     total_yes, weights = weights_for(manifest, year, repo_totals)
@@ -172,6 +178,8 @@ def weighted_report(manifest, year, repo_totals, org_snapshot, gaps, score_statu
         blockers.append("not_organization_all_openers")
     if gaps:
         blockers.append("reported_repository_coverage_gaps")
+    if unresolved_ids:
+        blockers.append("unresolved_personal_opener_ids")
     if score_status != "complete":
         blockers.append("approved_effort_scores_incomplete")
     if any(weights[repo][0] and not data["counted_personal_github_account_units"]
@@ -195,9 +203,9 @@ def weighted_report(manifest, year, repo_totals, org_snapshot, gaps, score_statu
             breakdown[account].append({"repository": repo, "weighted_share": exact(share)})
     require(sum(accounts.values(), Fraction()) == 1, "Weighted shares do not reconcile.")
     return {"status": "calculated_visible_scope_only", "total_yes": total_yes, "repositories": rows,
-            "participants": [{"account": account, "weighted_share": exact(share),
+            "participants": [{"account": labels[account][2], "github_opener_id": int(account), "weighted_share": exact(share),
                               "weighted_percent": exact(100 * share), "components": breakdown[account]}
-                             for account, share in sorted(accounts.items())]}
+                             for account, share in sorted(accounts.items(), key=lambda item: (labels[item[0]][2], int(item[0])))]}
 
 
 def summarize(source, as_of=None, repository_weights=None, effort_ledger=None):
@@ -261,16 +269,22 @@ def summarize(source, as_of=None, repository_weights=None, effort_ledger=None):
         require(start <= timestamp < end, "Merge outside the target Istanbul year.")
         sha = row.get("main_merge_commit")
         require(isinstance(sha, str) and SHA.fullmatch(sha), "Main merge revision is missing or invalid.")
-        if row.get("github_opener_type") == "User" and row.get("github_opener_login"):
-            actor = login(row["github_opener_login"])
-            status = "github_personal_account_opener"
+        actor_id = None
+        if row.get("github_opener_type") == "User":
+            raw_login, raw_id = row.get("github_opener_login"), row.get("github_opener_id")
+            actor = login(raw_login) if isinstance(raw_login, str) and ACCOUNT.fullmatch(raw_login) else None
+            if valid_id(raw_id) and actor is not None:
+                actor_id = raw_id
+                status = "github_personal_account_opener"
+            else:
+                status = "unresolved_personal_opener_identity"
         elif row.get("github_opener_type") == "Bot":
             actor, status = None, "unresolved_bot_opener"
         else:
             actor, status = None, "unresolved_missing_or_unknown_opener"
         if actor_filter is not None:
             require(actor == actor_filter, "Single-login snapshot includes a different or unidentified opener.")
-        rec = {"timestamp": timestamp, "sha": sha, "opener": actor, "status": status,
+        rec = {"timestamp": timestamp, "sha": sha, "opener": actor, "opener_id": actor_id, "status": status,
                "merger": merger_identity(row.get("merger"))}
         if key in merges:
             require(merges[key] == rec, "Conflicting copies of the same main merge.")
@@ -282,6 +296,8 @@ def summarize(source, as_of=None, repository_weights=None, effort_ledger=None):
     score_status, scores = score_ledger(effort_ledger, year, merges)
     accounts = defaultdict(int)
     unresolved = defaultdict(int)
+    labels = {}
+    unresolved_ids = []
     repo_totals = {}
     details = []
     for key in sorted(merges):
@@ -293,21 +309,27 @@ def summarize(source, as_of=None, repository_weights=None, effort_ledger=None):
         totals["main_merged_pr_count"] += 1
         line = {"work_key": key, "merged_at": r["timestamp"].isoformat(),
                 "main_merge_commit": r["sha"], "attribution": r["status"]}
-        if r["opener"] is None:
+        if r["opener_id"] is None:
+            if r["status"] == "unresolved_personal_opener_identity":
+                unresolved_ids.append(key)
             unresolved[r["status"]] += 1
             reasons = totals["unresolved_openers_by_reason"]
             reasons[r["status"]] = reasons.get(r["status"], 0) + 1
         else:
-            accounts[r["opener"]] += 1
+            actor_key = str(r["opener_id"])
+            label = (r["timestamp"], key, r["opener"])
+            labels[actor_key] = max(labels.get(actor_key, label), label)
+            accounts[actor_key] += 1
             totals["counted_personal_github_account_units"] += 1
             units_by_account = totals["units_by_account"]
-            units_by_account[r["opener"]] = units_by_account.get(r["opener"], 0) + 1
+            units_by_account[actor_key] = units_by_account.get(actor_key, 0) + 1
             line["account"] = r["opener"]
+            line["github_opener_id"] = r["opener_id"]
             if key in scores:
                 score = scores[key]
                 line["recorded_effort_score"] = score
                 points = totals["effort_points_by_account"]
-                points[r["opener"]] = points.get(r["opener"], 0) + score
+                points[actor_key] = points.get(actor_key, 0) + score
                 totals["total_recorded_effort_points"] += score
         details.append(line)
     imported, counted = len(merges), sum(accounts.values())
@@ -320,15 +342,17 @@ def summarize(source, as_of=None, repository_weights=None, effort_ledger=None):
             "repositories": repos, "coverage_gaps": gaps, "excluded_repositories": excluded, "main_merged_pr_count": imported,
             "counted_personal_github_account_units": counted,
             "unresolved_openers_by_reason": dict(unresolved),
-            "participants": [{"account": account, "main_merged_pr_units": amount,
+            "participants": [{"account": labels[account][2], "github_opener_id": int(account),
+                              "main_merged_pr_units": amount,
                               "share_of_counted_account_units": exact(Fraction(amount, counted)),
                               "percent_of_counted_account_units": exact(Fraction(100 * amount, counted))}
-                             for account, amount in sorted(accounts.items())],
+                             for account, amount in sorted(accounts.items(), key=lambda item: (labels[item[0]][2], int(item[0])))],
             "active_repository_counts": repo_totals, "effort_scoring": score_status,
+            "unresolved_personal_opener_id_work_keys": unresolved_ids,
             "repository_weighting": weighted_report(
                 repository_weights, year, repo_totals,
                 account_scope == "all_openers" and org == ORG
-                and scope.get("kind") == "organization_visible_to_credentials", gaps, score_status["status"]),
+                and scope.get("kind") == "organization_visible_to_credentials", gaps, score_status["status"], labels, unresolved_ids),
             "work_units": details}
 
 
