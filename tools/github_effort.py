@@ -103,6 +103,22 @@ def discover_org(get, org):
         raise ScanError("No organization-owned repositories visible to the current credentials.")
     return sorted(found)
 
+def merger_identity(value):
+    account = value if isinstance(value, dict) else {}
+    github_id = account.get("id")
+    login = account.get("login")
+    account_type = account.get("type")
+    github_id = github_id if type(github_id) is int and github_id > 0 else None
+    login = login if isinstance(login, str) and login.strip() else None
+    account_type = account_type if isinstance(account_type, str) and account_type.strip() else None
+    status = "unresolved"
+    if account_type == "User" and github_id and login and LOGIN.fullmatch(login):
+        status = "github_user_candidate"
+    elif account_type and account_type != "User":
+        status = "non_user_account"
+    return {"status": status, "github_user_id": github_id,
+            "login": login, "account_type": account_type}
+
 def scan(get, repos, login, year, generated_at, org=None, merged_prs_only=False):
     start, end = window(year)
     rows = {}
@@ -174,7 +190,23 @@ def scan(get, repos, login, year, generated_at, org=None, merged_prs_only=False)
             if not own_in_year(merged):
                 continue
             merge_sha = detail.get("merge_commit_sha")
-            if merged_prs_only and merge_sha is None and detail is pull:
+            merger = None
+            if all_openers:
+                if detail is pull:
+                    detail = get(prefix + f"/pulls/{number}", {})
+                base = detail.get("base") or {}
+                detail_repo = (base.get("repo") or {}).get("full_name")
+                detail_sha = detail.get("merge_commit_sha")
+                if (detail.get("id") != pull["id"] or detail.get("number") != number
+                        or detail.get("state") != "closed" or detail.get("merged") is not True
+                        or base.get("ref") != "main" or not isinstance(detail_repo, str)
+                        or detail_repo.casefold() != repo.casefold()
+                        or detail.get("merged_at") != merged
+                        or (merge_sha is not None and detail_sha != merge_sha)):
+                    raise ScanError("Merge evidence changed during collection.")
+                merge_sha = detail_sha
+                merger = merger_identity(detail.get("merged_by"))
+            elif merged_prs_only and merge_sha is None and detail is pull:
                 detail = get(prefix + f"/pulls/{number}", {})
                 if detail.get("merged_at") != merged or (detail.get("base") or {}).get("ref") != "main":
                     raise ScanError("Merge evidence changed during collection.")
@@ -182,7 +214,7 @@ def scan(get, repos, login, year, generated_at, org=None, merged_prs_only=False)
             if merged_prs_only and (not isinstance(merge_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", merge_sha)):
                 raise ScanError("No valid merge commit identity for a qualifying pull request.")
             opener = pull.get("user") or {}
-            qualified[number] = (iso(timestamp(merged)), merge_sha, opener)
+            qualified[number] = (iso(timestamp(merged)), merge_sha, opener, merger)
             if opener_matches:
                 add_pull(repo, number, "opened_pull_request", pull["created_at"], pull["id"])
                 add_pull(repo, number, "merged_to_main_for_opener", merged, pull["id"])
@@ -237,12 +269,14 @@ def scan(get, repos, login, year, generated_at, org=None, merged_prs_only=False)
                     "evidence": {("authored_main_commit", commit_id): {"role": "authored_main_commit",
                                  "github_id": commit_id, "occurred_at": iso(timestamp(when))}},
                 }
-        for number, (merged, merge_sha, opener) in qualified.items():
+        for number, (merged, merge_sha, opener, merger) in qualified.items():
             row = rows.get(f"{repo}#{number}")
             if row is not None:
                 row["main_merged_at"] = merged
                 if merged_prs_only:
                     row["main_merge_commit"] = merge_sha
+                    if all_openers:
+                        row["merger"] = merger
                     row["github_opener_login"] = opener.get("login") or None
                     row["github_opener_type"] = opener.get("type") or None
                     row["requires_human_verification"] = True
